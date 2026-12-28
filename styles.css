@@ -1196,34 +1196,12 @@ textarea {
   border-radius: 24px;
 }
 
-.qr-giant-open-btn {
+.qr-giant-caption {
   margin-top: 14px;
-  width: 100%;
-  padding: 13px;
   font-size: 15px;
-}
-
-.qr-owner-mini {
-  margin-top: 8px;
-  text-align: right;
-}
-
-.qr-owner-mini summary {
-  list-style: none;
-  display: inline-block;
-  cursor: pointer;
-  opacity: 0.35;
-  font-size: 13px;
-  user-select: none;
-}
-
-.qr-owner-mini summary::-webkit-details-marker {
-  display: none;
-}
-
-.qr-owner-mini[open] summary,
-.qr-owner-mini summary:hover {
-  opacity: 1;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.01em;
 }
 
 .qr-box-frame svg {

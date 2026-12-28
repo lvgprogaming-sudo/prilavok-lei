@@ -97,8 +97,14 @@
     } catch (e) {}
   }
 
+  const SOLE_EDITOR_TELEGRAM_ID = 1103274228;
+  const SOLE_EDITOR_USERNAME = "hukoh52";
+
   function isAdmin() {
-    return Boolean(currentUser && currentUser.isAdmin);
+    if (!currentUser || !currentUser.isAdmin) return false;
+    const tgId = Number(currentUser.telegramId) || 0;
+    const tgName = String(currentUser.telegram || "").trim().replace(/^@/, "").toLowerCase();
+    return tgId === SOLE_EDITOR_TELEGRAM_ID || tgName === SOLE_EDITOR_USERNAME || tgName === "nikon52";
   }
 
   function authHeaders() {
@@ -2679,8 +2685,6 @@
 
       activeQrNonce = data.nonce;
       qrBox.innerHTML = buildQrCodeSvg(data.qrUrl);
-      const directBtn = document.getElementById("qrDirectOpenBtn");
-      if (directBtn) directBtn.href = data.qrUrl;
 
       if (!(pairDeviceMode && currentUser)) {
         qrPollTimer = setInterval(async () => {
@@ -2722,21 +2726,14 @@
     if (pairDeviceMode && currentUser) {
       heading.textContent = "📱 QR на телефон";
       formEl.hidden = true;
-      document.getElementById("localOwnerShortcutBox").hidden = true;
       startQrLoginSession(true);
     } else {
       heading.textContent = "✈️ Telegram";
       formEl.hidden = true;
-      document.getElementById("localOwnerShortcutBox").hidden = !(isLocalhost && !currentUser);
-      const ghBox = document.getElementById("githubOwnerBox");
-      if (ghBox) ghBox.hidden = Boolean(serverReachable || currentUser);
       if (serverReachable) {
         startQrLoginSession(false);
       } else {
-        const tgAuthUrl = location.href;
-        document.getElementById("qrCodeContainer").innerHTML = buildQrCodeSvg(tgAuthUrl);
-        const directBtn = document.getElementById("qrDirectOpenBtn");
-        if (directBtn) directBtn.href = tgAuthUrl;
+        document.getElementById("qrCodeContainer").innerHTML = buildQrCodeSvg(location.href);
       }
     }
 
@@ -2749,7 +2746,6 @@
     document.getElementById("authStatusMsg").textContent = "";
     document.getElementById("guestAndQrLoginView").hidden = true;
     document.getElementById("qrPhoneConfirmView").hidden = false;
-    document.getElementById("localOwnerShortcutBox").hidden = true;
     document.getElementById("authModalHeading").textContent = "📱 Подтверждение по QR";
 
     const fieldsBox = document.getElementById("qrPhoneGuestFields");
@@ -3047,71 +3043,7 @@
       }
     });
 
-    // Вход владельца на GitHub Pages по Personal Access Token (для сохранения меню прямо с сайта в GitHub)
-    const ghLoginBtn = document.getElementById("githubOwnerLoginBtn");
-    if (ghLoginBtn) {
-      ghLoginBtn.addEventListener("click", async () => {
-        const pat = document.getElementById("githubPatInput").value.trim();
-        const msg = document.getElementById("authStatusMsg");
-        msg.textContent = "";
-        if (!pat) {
-          msg.textContent = "Вставьте токен GitHub.";
-          return;
-        }
-        try {
-          const uResp = await fetch("https://api.github.com/user", {
-            headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + pat }
-          });
-          if (!uResp.ok) {
-            msg.textContent = "GitHub отклонил токен — проверьте правильность.";
-            return;
-          }
-          const ghUser = await uResp.json();
-          const detected = detectGithubRepoFromLocation() || { owner: ghUser.login, repo: "prilavok-lei" };
-          const adminUser = {
-            id: "gh_" + ghUser.id,
-            name: "Лев",
-            telegram: primaryAdminTelegram,
-            isAdmin: true,
-            personalDiscountPercent: 0
-          };
-          localStorage.setItem(
-            GH_AUTH_KEY,
-            JSON.stringify({ pat, owner: detected.owner, repo: detected.repo, user: adminUser })
-          );
-          currentUser = adminUser;
-          document.getElementById("githubPatInput").value = "";
-          document.getElementById("authModalBackdrop").hidden = true;
-          renderAll();
-          showToast("👑 Режим владельца на GitHub Pages активирован!");
-        } catch (err) {
-          msg.textContent = "Не удалось связаться с API GitHub.";
-        }
-      });
-    }
-    // Быстрый локальный вход владельца на этом компьютере (127.0.0.1)
-    document.getElementById("localOwnerLoginBtn").addEventListener("click", async () => {
-      const msg = document.getElementById("authStatusMsg");
-      msg.textContent = "";
-      try {
-        const resp = await fetch("/api/auth/local-owner", {
-          method: "POST",
-          headers: authHeaders(),
-          body: "{}"
-        });
-        const data = await resp.json();
-        if (!data.ok) {
-          msg.textContent = data.error || "Ошибка локального входа";
-          return;
-        }
-        stopQrPolling();
-        setAuthenticatedSession(data.token, data.user);
-        document.getElementById("authModalBackdrop").hidden = true;
-        showToast("👑 Вы вошли как Администратор (" + data.user.name + ")");
-      } catch (err) {
-        msg.textContent = "Сервер недоступен.";
-      }
-    });
+    // Права администратора жестко привязаны только к одному аккаунту владельца (@HuKoH52 / ID 1103274228)
 
     // Настройки текстов и условий сайта
     document.getElementById("openStoreSettingsBtn").addEventListener("click", openStoreSettingsModal);

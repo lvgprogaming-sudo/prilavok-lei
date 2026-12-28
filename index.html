@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <!-- Шапка -->
@@ -545,7 +545,7 @@
     </div>
   </div>
 
-  <!-- ==================== МОДАЛЬНОЕ ОКНО: ТОЛЬКО ГИГАНТСКИЙ QR-КОД ДЛЯ ВХОДА ==================== -->
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: ГИГАНТСКИЙ QR-КОД И НАДПИСЬ ==================== -->
   <div class="modal-backdrop" id="authModalBackdrop" hidden>
     <div class="modal-card qr-giant-modal">
       <div class="qr-giant-top">
@@ -558,10 +558,11 @@
           <div class="qr-loading-placeholder">QR…</div>
         </div>
 
-        <a href="#" target="_blank" rel="noopener" class="btn btn-tg qr-giant-open-btn" id="qrDirectOpenBtn">
-          ✈️ Войти через Telegram
-        </a>
-        <button type="button" class="btn btn-outline" id="qrRefreshBtn" hidden style="margin-top:8px; width:100%;">
+        <div class="qr-giant-caption" id="qrDirectCaption">
+          Зайдите по QR-коду через Telegram
+        </div>
+
+        <button type="button" class="btn btn-outline" id="qrRefreshBtn" hidden style="margin-top:10px; width:100%;">
           🔄 Обновить QR-код
         </button>
         <div id="qrSectionCaption" hidden></div>
@@ -584,21 +585,6 @@
         </button>
       </div>
 
-      <!-- Незаметная иконка быстрого входа владельца на локальном ПК / GitHub -->
-      <div id="localOwnerShortcutBox" hidden style="margin-top:10px;">
-        <button type="button" class="btn btn-amber" id="localOwnerLoginBtn" style="width:100%; font-size:12.5px;">
-          👑 Лев (@HuKoH52)
-        </button>
-      </div>
-
-      <details id="githubOwnerBox" class="qr-owner-mini" hidden>
-        <summary title="Режим владельца">👑</summary>
-        <div style="display:flex; gap:6px; margin-top:8px;">
-          <input type="password" id="githubPatInput" placeholder="GitHub token (для сохранения)" autocomplete="off" style="flex:1; padding:7px 10px; border-radius:9px; border:1px solid var(--border-strong); font-size:12px;" />
-          <button type="button" class="btn btn-amber" id="githubOwnerLoginBtn" style="padding:7px 12px; font-size:12px;">ОК</button>
-        </div>
-      </details>
-
       <div id="authStatusMsg" style="margin-top:8px; font-size:12.5px; color:var(--danger); text-align:center;"></div>
     </div>
   </div>
@@ -611,11 +597,11 @@
         <button type="button" class="close-btn" id="closeUsersAdminBtn">✕</button>
       </div>
       <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">
-        Назначайте персональную скидку любому человеку по его <code>@telegram</code> (она появится лично у него!) или выдайте права админа маме.
+        Назначайте персональную скидку любому человеку по его <code>@telegram</code> (она появится лично у него). Права редактора закреплены строго только за вашим Telegram-аккаунтом.
       </p>
 
       <form id="assignUserDiscountForm" style="background:var(--surface-warm); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:16px;">
-        <div class="form-section-title" style="margin-top:0;">Назначить личную скидку или права человеку</div>
+        <div class="form-section-title" style="margin-top:0;">Назначить личную скидку клиенту</div>
         <div class="inline-editor-row-3">
           <div class="form-group" style="margin-bottom:8px;">
             <label for="targetUserTgInput">Telegram клиента *</label>
@@ -630,12 +616,9 @@
             <input type="text" id="targetUserNoteInput" placeholder="Постоянный гость" />
           </div>
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-          <label class="filter-check">
-            <input type="checkbox" id="targetUserAdminCheck" />
-            <span>Выдать права Администратора сайта (например, маме)</span>
-          </label>
-          <button type="submit" class="btn btn-primary">Сохранить для клиента</button>
+        <div style="display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px;">
+          <input type="checkbox" id="targetUserAdminCheck" hidden />
+          <button type="submit" class="btn btn-primary">Сохранить скидку для клиента</button>
         </div>
       </form>
 
@@ -909,7 +892,7 @@
     </div>
   </footer>
 
-  <script src="catalog.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="catalog.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
