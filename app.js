@@ -2679,6 +2679,8 @@
 
       activeQrNonce = data.nonce;
       qrBox.innerHTML = buildQrCodeSvg(data.qrUrl);
+      const directBtn = document.getElementById("qrDirectOpenBtn");
+      if (directBtn) directBtn.href = data.qrUrl;
 
       if (!(pairDeviceMode && currentUser)) {
         qrPollTimer = setInterval(async () => {
@@ -2718,22 +2720,23 @@
     const formEl = document.getElementById("quickRememberForm");
     const heading = document.getElementById("authModalHeading");
     if (pairDeviceMode && currentUser) {
-      heading.textContent = "📱 Перенос входа на телефон";
+      heading.textContent = "📱 QR на телефон";
       formEl.hidden = true;
       document.getElementById("localOwnerShortcutBox").hidden = true;
       startQrLoginSession(true);
     } else {
-      heading.textContent = "✈️ Вход на сайт";
-      formEl.hidden = false;
+      heading.textContent = "✈️ Telegram";
+      formEl.hidden = true;
       document.getElementById("localOwnerShortcutBox").hidden = !(isLocalhost && !currentUser);
       const ghBox = document.getElementById("githubOwnerBox");
       if (ghBox) ghBox.hidden = Boolean(serverReachable || currentUser);
       if (serverReachable) {
         startQrLoginSession(false);
       } else {
-        document.getElementById("qrCodeContainer").innerHTML = buildQrCodeSvg(location.href);
-        document.getElementById("qrSectionCaption").textContent = "QR-код для быстрого открытия сайта на телефоне:";
-        document.getElementById("qrWaitStatusText").textContent = "Наведите камеру телефона";
+        const tgAuthUrl = location.href;
+        document.getElementById("qrCodeContainer").innerHTML = buildQrCodeSvg(tgAuthUrl);
+        const directBtn = document.getElementById("qrDirectOpenBtn");
+        if (directBtn) directBtn.href = tgAuthUrl;
       }
     }
 

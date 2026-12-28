@@ -1158,19 +1158,72 @@ textarea {
   padding: 3px 6px;
 }
 
-/* QR-код входа через Telegram */
+/* Гигантский минималистичный QR-код входа */
+.qr-giant-modal {
+  max-width: 376px;
+  padding: 18px 20px 20px;
+  text-align: center;
+}
+
+.qr-giant-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--text);
+}
+
 .qr-box-frame {
   width: 224px;
   height: 224px;
   margin: 0 auto;
   padding: 12px;
-  border-radius: 18px;
+  border-radius: 20px;
   background: #ffffff;
   border: 1.5px solid var(--border);
   box-shadow: var(--shadow-sm);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.qr-box-frame.qr-giant-frame {
+  width: 296px;
+  height: 296px;
+  padding: 14px;
+  border-radius: 24px;
+}
+
+.qr-giant-open-btn {
+  margin-top: 14px;
+  width: 100%;
+  padding: 13px;
+  font-size: 15px;
+}
+
+.qr-owner-mini {
+  margin-top: 8px;
+  text-align: right;
+}
+
+.qr-owner-mini summary {
+  list-style: none;
+  display: inline-block;
+  cursor: pointer;
+  opacity: 0.35;
+  font-size: 13px;
+  user-select: none;
+}
+
+.qr-owner-mini summary::-webkit-details-marker {
+  display: none;
+}
+
+.qr-owner-mini[open] summary,
+.qr-owner-mini summary:hover {
+  opacity: 1;
 }
 
 .qr-box-frame svg {

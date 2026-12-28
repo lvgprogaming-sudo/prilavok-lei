@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <!-- Шапка -->
@@ -545,95 +545,61 @@
     </div>
   </div>
 
-  <!-- ==================== МОДАЛЬНОЕ ОКНО: ВХОД И ЗАПОМИНАНИЕ ПРОФИЛЯ БЕЗ БОТОВ И БЕЗ ПАРОЛЕЙ ==================== -->
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: ТОЛЬКО ГИГАНТСКИЙ QR-КОД ДЛЯ ВХОДА ==================== -->
   <div class="modal-backdrop" id="authModalBackdrop" hidden>
-    <div class="modal-card" style="max-width: 450px;">
-      <div class="modal-header-row">
-        <h3 id="authModalHeading">✈️ Вход на сайт</h3>
-        <button type="button" class="close-btn" id="closeAuthModalBtn">✕</button>
+    <div class="modal-card qr-giant-modal">
+      <div class="qr-giant-top">
+        <span id="authModalHeading">✈️ Telegram</span>
+        <button type="button" class="close-btn" id="closeAuthModalBtn" aria-label="Закрыть">✕</button>
       </div>
 
-      <!-- Режим 1: Обычный вход (запомнить меня в 1 клик ИЛИ по QR-коду с телефона — без ботов и паролей!) -->
       <div id="guestAndQrLoginView">
-        <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">
-          Покупать можно сразу без входа. Чтобы сайт запомнил вас для отзывов и личных скидок — укажите имя и <code>@telegram</code> (без паролей!) или отсканируйте QR-код с телефона:
-        </p>
+        <div class="qr-box-frame qr-giant-frame" id="qrCodeContainer">
+          <div class="qr-loading-placeholder">QR…</div>
+        </div>
 
-        <form id="quickRememberForm" style="margin-bottom:14px;">
-          <div class="inline-editor-row">
-            <div class="form-group" style="margin-bottom:8px;">
-              <label for="quickNameInput">Ваше имя *</label>
-              <input type="text" id="quickNameInput" required placeholder="Например, Анна" />
-            </div>
-            <div class="form-group" style="margin-bottom:8px;">
-              <label for="quickTgInput">Ваш @telegram</label>
-              <input type="text" id="quickTgInput" placeholder="@username" />
-            </div>
-          </div>
-          <button type="submit" class="btn btn-tg" style="width:100%; padding:11px;">
-            ✓ Войти и запомнить меня
-          </button>
+        <a href="#" target="_blank" rel="noopener" class="btn btn-tg qr-giant-open-btn" id="qrDirectOpenBtn">
+          ✈️ Войти через Telegram
+        </a>
+        <button type="button" class="btn btn-outline" id="qrRefreshBtn" hidden style="margin-top:8px; width:100%;">
+          🔄 Обновить QR-код
+        </button>
+        <div id="qrSectionCaption" hidden></div>
+        <div id="qrWaitStatus" hidden><span id="qrWaitStatusText"></span></div>
+        <form id="quickRememberForm" hidden>
+          <input type="text" id="quickNameInput" />
+          <input type="text" id="quickTgInput" />
         </form>
-
-        <div style="text-align:center; border-top:1px solid var(--border); padding-top:12px;">
-          <div style="font-size:12.5px; font-weight:700; color:var(--text-muted); margin-bottom:8px;" id="qrSectionCaption">
-            Или отсканируйте QR-код камерой телефона для быстрого входа:
-          </div>
-          <div class="qr-box-frame" id="qrCodeContainer" style="width:190px; height:190px;">
-            <div class="qr-loading-placeholder">Генерируем QR-код…</div>
-          </div>
-          <button type="button" class="btn btn-outline" id="qrRefreshBtn" hidden style="margin-top:8px; width:100%;">
-            🔄 Обновить QR-код
-          </button>
-          <div class="qr-status-pill" id="qrWaitStatus">
-            <span class="live-dot"></span>
-            <span id="qrWaitStatusText">Ожидаем сканирования QR-кода…</span>
-          </div>
-        </div>
       </div>
 
-      <!-- Режим 2: Подтверждение QR-кода, когда открыли ссылку с телефона -->
+      <!-- Подтверждение при открытии QR на телефоне -->
       <div id="qrPhoneConfirmView" hidden style="text-align:center;">
-        <p style="margin:0 0 12px; font-size:13.5px; color:var(--text-muted);" id="qrPhoneConfirmDesc">
-          Подтвердите быстрый вход на сайт (без паролей и без ботов):
-        </p>
-        <div id="qrPhoneGuestFields">
-          <div class="form-group" style="text-align:left;">
-            <label for="qrPhoneNameInput">Ваше имя *</label>
-            <input type="text" id="qrPhoneNameInput" placeholder="Ваше имя" />
-          </div>
-          <div class="form-group" style="text-align:left;">
-            <label for="qrPhoneTgInput">Ваш @telegram</label>
-            <input type="text" id="qrPhoneTgInput" placeholder="@username" />
-          </div>
+        <div id="qrPhoneConfirmDesc" style="margin-bottom:10px; font-size:14px; font-weight:700;">Подтвердить вход?</div>
+        <div id="qrPhoneGuestFields" hidden>
+          <input type="text" id="qrPhoneNameInput" />
+          <input type="text" id="qrPhoneTgInput" />
         </div>
-        <button type="button" class="btn btn-primary" id="confirmQrOnPhoneBtn" style="width:100%; padding:13px; font-size:15px;">
-          ✅ Подтвердить вход
+        <button type="button" class="btn btn-tg" id="confirmQrOnPhoneBtn" style="width:100%; padding:14px; font-size:15px;">
+          ✅ Войти
         </button>
       </div>
 
-      <!-- Быстрый вход владельца Льва (@HuKoH52) на его компьютере в 1 клик -->
-      <div id="localOwnerShortcutBox" hidden style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
-        <button type="button" class="btn btn-amber" id="localOwnerLoginBtn" style="width:100%; font-size:13px;">
-          👑 Войти как владелец Лев (@HuKoH52)
+      <!-- Незаметная иконка быстрого входа владельца на локальном ПК / GitHub -->
+      <div id="localOwnerShortcutBox" hidden style="margin-top:10px;">
+        <button type="button" class="btn btn-amber" id="localOwnerLoginBtn" style="width:100%; font-size:12.5px;">
+          👑 Лев (@HuKoH52)
         </button>
       </div>
 
-      <!-- Вход владельца на GitHub Pages (сохранение изменений меню напрямую в репозиторий GitHub) -->
-      <details id="githubOwnerBox" class="advanced-spoiler" hidden style="margin-top:12px; text-align:left;">
-        <summary>👑 Вход владельца (GitHub Pages)</summary>
-        <p style="margin:0 0 8px; font-size:12px; color:var(--text-muted);">
-          Вставьте ваш Personal Access Token от GitHub (с правом <code>Contents: Read &amp; Write</code> на репозиторий сайта), чтобы редактировать меню прямо в браузере.
-        </p>
-        <div class="form-group" style="margin-bottom:8px;">
-          <input type="password" id="githubPatInput" placeholder="ghp_... или github_pat_..." autocomplete="off" />
+      <details id="githubOwnerBox" class="qr-owner-mini" hidden>
+        <summary title="Режим владельца">👑</summary>
+        <div style="display:flex; gap:6px; margin-top:8px;">
+          <input type="password" id="githubPatInput" placeholder="GitHub token (для сохранения)" autocomplete="off" style="flex:1; padding:7px 10px; border-radius:9px; border:1px solid var(--border-strong); font-size:12px;" />
+          <button type="button" class="btn btn-amber" id="githubOwnerLoginBtn" style="padding:7px 12px; font-size:12px;">ОК</button>
         </div>
-        <button type="button" class="btn btn-amber" id="githubOwnerLoginBtn" style="width:100%; font-size:13px;">
-          Войти как администратор
-        </button>
       </details>
 
-      <div id="authStatusMsg" style="margin-top:10px; font-size:13px; color:var(--danger); text-align:center;"></div>
+      <div id="authStatusMsg" style="margin-top:8px; font-size:12.5px; color:var(--danger); text-align:center;"></div>
     </div>
   </div>
 
@@ -943,7 +909,7 @@
     </div>
   </footer>
 
-  <script src="catalog.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="catalog.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
