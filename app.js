@@ -43,6 +43,9 @@
   let selectedCommentRating = 5;
   let modalDroppedDataUrl = "";
   let adDroppedDataUrl = "";
+  // На телефонах категории изначально закрыты (аккордеон), открываются по нажатию
+  const expandedMobileCats = new Set();
+  let activeVisitkaProductId = null;
 
   // Простая защита от ботов: скрытое поле-ловушка + время заполнения формы (проверяется на сервере)
   const pageLoadedAt = Date.now();
@@ -151,9 +154,53 @@
     }
   }
 
-  // ==================== СИНХРОНИЗАЦИЯ С СЕРВЕРОМ ====================
+  function getCloudUrl() {
+    return String((catalogData.store && catalogData.store.cloudApiUrl) || "").trim();
+  }
+
+  async function cloudCall(action, payload) {
+    const url = getCloudUrl();
+    if (!url) throw new Error("No cloud API");
+    const bodyObj = Object.assign({ action, authToken: authToken || "" }, payload || {});
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(bodyObj)
+    });
+    return await resp.json();
+  }
+
+  // ==================== СИНХРОНИЗАЦИЯ С СЕРВЕРОМ ИЛИ ОБЛАКОМ 24/7 ====================
   async function initServerState() {
     if (location.protocol === "file:") {
+      renderAll();
+      return;
+    }
+
+    const cloudUrl = getCloudUrl();
+    if (cloudUrl) {
+      try {
+        const st = await cloudCall("init", {});
+        if (st && st.ok) {
+          serverReachable = true;
+          if (st.cloudCatalog && Array.isArray(st.cloudCatalog.products)) {
+            const keepUrl = cloudUrl;
+            catalogData = st.cloudCatalog;
+            catalogData.store.cloudApiUrl = keepUrl;
+          }
+          currentUser = st.user || null;
+          if (!currentUser && authToken) {
+            authToken = "";
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+          }
+          if (Array.isArray(st.comments)) {
+            commentsList = st.comments;
+          }
+        }
+      } catch (e) {
+        serverReachable = false;
+      }
+      if (currentUser) prefillCheckoutFromUser(currentUser);
       renderAll();
       return;
     }
@@ -322,9 +369,11 @@
     }
 
     if (editorMode && isAdmin()) {
+      document.body.classList.add("editor-mode-on");
       toggleEditorBtn.classList.add("btn-editor-active");
       toggleEditorBtn.textContent = "✓ Закрыть редактор";
     } else {
+      document.body.classList.remove("editor-mode-on");
       toggleEditorBtn.classList.remove("btn-editor-active");
       toggleEditorBtn.textContent = "✏️ Редактор";
     }
@@ -399,7 +448,20 @@
       return;
     }
 
-    if (serverReachable) {
+    if (getCloudUrl()) {
+      clearTimeout(diskSaveTimer);
+      diskSaveTimer = setTimeout(async () => {
+        try {
+          const d = await cloudCall("save_catalog", {
+            catalog: catalogData,
+            content: buildCatalogJsFileContent()
+          });
+          if (!d || !d.ok) showToast((d && d.error) || "Ошибка сохранения в облаке");
+        } catch (err) {
+          showToast("Нет связи с облаком");
+        }
+      }, 250);
+    } else if (serverReachable) {
       clearTimeout(diskSaveTimer);
       diskSaveTimer = setTimeout(async () => {
         try {
@@ -1513,10 +1575,239 @@
     );
   }
 
+  function renderMobileCompactRow(product) {
+    const avail = isEffectivelyAvailable(product);
+    const qty = cart[product.id] || 0;
+    const hasDiscount = product.oldPrice && Number(product.oldPrice) > Number(product.price);
+    const weightStr = (product.weight || "").trim();
+    const promoBadgeText = avail ? getActivePromoBadgeForProduct(product) : "";
+
+    const thumbHtml = product.image
+      ? '<img class="mobile-dish-thumb" src="' +
+        escapeHtml(product.image) +
+        '" alt="' +
+        escapeHtml(product.name) +
+        '" loading="lazy" />'
+      : '<div class="mobile-dish-thumb" style="display:grid;place-items:center;font-size:22px;">' +
+        categoryIcon(product.categoryId) +
+        "</div>";
+
+    return (
+      '<div class="mobile-dish-row ' +
+      (!avail ? "unavailable" : "") +
+      '" data-open-visitka="' +
+      product.id +
+      '">' +
+      thumbHtml +
+      '<div class="mobile-dish-info">' +
+      '<div class="mobile-dish-title">' +
+      escapeHtml(product.name) +
+      "</div>" +
+      '<div class="mobile-dish-meta">' +
+      '<span class="mobile-dish-price">' +
+      formatMoney(product.price) +
+      "</span>" +
+      (hasDiscount ? '<span class="mobile-dish-old">' + formatMoney(product.oldPrice) + "</span>" : "") +
+      (weightStr ? "<span>· " + escapeHtml(weightStr) + "</span>" : "") +
+      (!avail ? '<span style="color:var(--danger);font-weight:700;">· Нет в наличии</span>' : "") +
+      (promoBadgeText ? '<span class="badge badge-sale" style="padding:1px 7px;font-size:10.5px;">' + escapeHtml(promoBadgeText) + "</span>" : "") +
+      "</div>" +
+      "</div>" +
+      '<div class="mobile-dish-right">' +
+      (qty > 0
+        ? '<span class="mobile-in-cart-pill">' + escapeHtml(formatScaledWeightLabel(weightStr, qty)) + "</span>"
+        : "") +
+      '<span class="mobile-open-arrow">›</span>' +
+      "</div>" +
+      "</div>"
+    );
+  }
+
+  function openDishVisitkaModal(productId) {
+    activeVisitkaProductId = Number(productId);
+    renderDishVisitkaModal();
+    document.getElementById("dishDetailBackdrop").hidden = false;
+  }
+
+  function renderDishVisitkaModal() {
+    if (!activeVisitkaProductId) return;
+    const product = catalogData.products.find((p) => Number(p.id) === Number(activeVisitkaProductId));
+    const bodyEl = document.getElementById("dishDetailBody");
+    if (!product || !bodyEl) return;
+
+    const catObj = catalogData.categories.find((c) => c.id === product.categoryId);
+    const avail = isEffectivelyAvailable(product);
+    const qty = cart[product.id] || 0;
+    const maxAllowed = getMaxAllowedQty(product);
+    const hasDiscount = product.oldPrice && Number(product.oldPrice) > Number(product.price);
+    const weightStr = (product.weight || "").trim();
+    const descStr = (product.description || "").trim();
+    const rawPicked = selectedMultipliers[product.id] || 1;
+    const clampedPicked = Number.isFinite(maxAllowed) ? Math.max(1, Math.min(rawPicked, maxAllowed)) : rawPicked;
+    const displayMult = qty > 0 ? qty : clampedPicked;
+    const scaledWeightText = formatScaledWeightLabel(weightStr, displayMult);
+    const promoBadgeText = avail ? getActivePromoBadgeForProduct(product) : "";
+    const dishComments = commentsList.filter((c) => Number(c.productId) === Number(product.id));
+
+    const mediaHtml = product.image
+      ? '<img src="' + escapeHtml(product.image) + '" alt="' + escapeHtml(product.name) + '" />'
+      : '<div class="media-placeholder cat-' +
+        escapeHtml(product.categoryId) +
+        '"><div class="media-placeholder-icon">' +
+        categoryIcon(product.categoryId) +
+        "</div></div>";
+
+    let portionHtml = "";
+    if (avail) {
+      portionHtml =
+        '<div class="portion-picker" style="margin:10px 0 14px;">' +
+        PORTION_STEPS.map((m) => {
+          const disabled = m > maxAllowed;
+          const isAct = displayMult === m;
+          return (
+            '<button type="button" class="portion-chip ' +
+            (isAct ? "active" : "") +
+            '" data-visitka-mult="' +
+            m +
+            '" ' +
+            (disabled ? "disabled" : "") +
+            ">" +
+            escapeHtml(formatScaledWeightLabel(weightStr, m)) +
+            "</button>"
+          );
+        }).join("") +
+        "</div>";
+    }
+
+    let actionHtml = "";
+    if (!avail) {
+      actionHtml = '<button type="button" class="btn-add" disabled style="padding:12px 18px;">Нет в наличии</button>';
+    } else if (qty > 0) {
+      const atMax = qty >= maxAllowed;
+      actionHtml =
+        '<div class="qty-stepper">' +
+        '<button type="button" id="visitkaDecBtn" aria-label="Меньше">−</button>' +
+        "<span>" +
+        escapeHtml(formatScaledWeightLabel(weightStr, qty)) +
+        "</span>" +
+        '<button type="button" id="visitkaIncBtn" ' +
+        (atMax ? "disabled" : "") +
+        ' aria-label="Больше">+</button>' +
+        "</div>";
+    } else {
+      actionHtml =
+        '<button type="button" class="btn-add" id="visitkaAddBtn" style="padding:12px 22px; font-size:14.5px;">В корзину</button>';
+    }
+
+    bodyEl.innerHTML =
+      '<div class="dish-visitka-media">' +
+      mediaHtml +
+      '<div class="badges-top" style="right:54px;">' +
+      '<span class="badge badge-cat">' +
+      escapeHtml(catObj ? catObj.name : "") +
+      "</span>" +
+      (promoBadgeText ? '<span class="badge badge-sale">' + escapeHtml(promoBadgeText) + "</span>" : "") +
+      "</div>" +
+      "</div>" +
+      '<div class="dish-visitka-content">' +
+      '<h3 class="product-title" style="font-size:26px; margin-bottom:6px;">' +
+      escapeHtml(product.name) +
+      "</h3>" +
+      (descStr ? '<p class="product-desc" style="margin-bottom:10px;">' + escapeHtml(descStr) + "</p>" : "") +
+      portionHtml +
+      '<div class="price-action-row" style="margin-bottom:12px;">' +
+      '<div class="price-block">' +
+      '<span class="price-weight-caption">Цена за ' +
+      escapeHtml(scaledWeightText) +
+      "</span>" +
+      '<div class="price-values">' +
+      '<span class="price-current" style="font-size:22px;">' +
+      formatMoney(Number(product.price) * displayMult) +
+      "</span>" +
+      (hasDiscount ? '<span class="price-old">' + formatMoney(Number(product.oldPrice) * displayMult) + "</span>" : "") +
+      "</div>" +
+      "</div>" +
+      actionHtml +
+      "</div>" +
+      '<div class="card-comments-bar" id="visitkaOpenCommentsBtn" style="margin-bottom:0;">' +
+      "<span>💬 Отзывы покупателей (" +
+      dishComments.length +
+      ")</span>" +
+      "<strong>Открыть →</strong>" +
+      "</div>" +
+      "</div>";
+
+    bodyEl.querySelectorAll("[data-visitka-mult]").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const m = Math.max(1, Number(chip.getAttribute("data-visitka-mult")) || 1);
+        if (m > maxAllowed) return;
+        selectedMultipliers[product.id] = m;
+        if (cart[product.id] > 0) {
+          cart[product.id] = m;
+          saveCart();
+          updateCartUI();
+        }
+        renderDishVisitkaModal();
+        renderCatalog();
+      });
+    });
+
+    const addBtn = document.getElementById("visitkaAddBtn");
+    if (addBtn) {
+      addBtn.addEventListener("click", () => {
+        cart[product.id] = Math.min(maxAllowed, Math.max(1, selectedMultipliers[product.id] || 1));
+        saveCart();
+        updateCartUI();
+        renderDishVisitkaModal();
+        renderCatalog();
+      });
+    }
+
+    const incBtn = document.getElementById("visitkaIncBtn");
+    if (incBtn) {
+      incBtn.addEventListener("click", () => {
+        if ((cart[product.id] || 0) < maxAllowed) {
+          cart[product.id] = (cart[product.id] || 0) + 1;
+          selectedMultipliers[product.id] = cart[product.id];
+          saveCart();
+          updateCartUI();
+          renderDishVisitkaModal();
+          renderCatalog();
+        }
+      });
+    }
+
+    const decBtn = document.getElementById("visitkaDecBtn");
+    if (decBtn) {
+      decBtn.addEventListener("click", () => {
+        if (cart[product.id] > 1) {
+          cart[product.id] -= 1;
+          selectedMultipliers[product.id] = cart[product.id];
+        } else {
+          delete cart[product.id];
+          selectedMultipliers[product.id] = 1;
+        }
+        saveCart();
+        updateCartUI();
+        renderDishVisitkaModal();
+        renderCatalog();
+      });
+    }
+
+    const commBtn = document.getElementById("visitkaOpenCommentsBtn");
+    if (commBtn) {
+      commBtn.addEventListener("click", () => {
+        document.getElementById("dishDetailBackdrop").hidden = true;
+        openCommentsModal(product.id);
+      });
+    }
+  }
+
   function renderCatalog() {
     const container = document.getElementById("catalogContainer");
     const catMap = {};
     catalogData.categories.forEach((c) => (catMap[c.id] = c));
+    const autoOpenMobile = Boolean(searchQuery || onlyAvailable || onlyDiscount);
 
     let html = "";
 
@@ -1524,18 +1815,31 @@
       for (const cat of catalogData.categories) {
         const items = catalogData.products.filter((p) => p.categoryId === cat.id).filter(matchesFilters);
         if (items.length === 0) continue;
+        const isOpenMobile = autoOpenMobile || expandedMobileCats.has(cat.id);
 
         html +=
-          '<section class="category-section">' +
-          '<div class="category-heading">' +
+          '<section class="category-section ' +
+          (isOpenMobile ? "" : "mobile-collapsed") +
+          '" data-cat-section="' +
+          escapeHtml(cat.id) +
+          '">' +
+          '<div class="category-heading" data-toggle-mobile-cat="' +
+          escapeHtml(cat.id) +
+          '">' +
           "<h2>" +
           categoryIcon(cat.id) +
           " " +
           escapeHtml(cat.name) +
           "</h2>" +
-          "<span>" +
-          escapeHtml(cat.subtitle || "") +
+          '<span class="category-accordion-toggle">' +
+          items.length +
+          " блюд " +
+          (isOpenMobile ? "▴" : "▾") +
           "</span>" +
+          (cat.subtitle ? "<span>" + escapeHtml(cat.subtitle) + "</span>" : "") +
+          "</div>" +
+          '<div class="mobile-compact-list">' +
+          items.map((p) => renderMobileCompactRow(p)).join("") +
           "</div>" +
           '<div class="product-grid">' +
           items.map((p) => renderProductCard(p, cat)).join("") +
@@ -1564,6 +1868,9 @@
           "<span>Найдено позиций: " +
           items.length +
           "</span>" +
+          "</div>" +
+          '<div class="mobile-compact-list">' +
+          items.map((p) => renderMobileCompactRow(p)).join("") +
           "</div>" +
           '<div class="product-grid">' +
           items.map((p) => renderProductCard(p, catMap[p.categoryId])).join("") +
@@ -1620,6 +1927,23 @@
   }
 
   function bindCardEvents(container) {
+    // Сворачивание/разворачивание категорий на телефоне + открытие визитки блюда
+    container.querySelectorAll("[data-toggle-mobile-cat]").forEach((hdr) => {
+      hdr.addEventListener("click", () => {
+        if (window.innerWidth > 720) return;
+        const cid = hdr.getAttribute("data-toggle-mobile-cat");
+        if (expandedMobileCats.has(cid)) expandedMobileCats.delete(cid);
+        else expandedMobileCats.add(cid);
+        renderCatalog();
+      });
+    });
+
+    container.querySelectorAll("[data-open-visitka]").forEach((row) => {
+      row.addEventListener("click", () => {
+        openDishVisitkaModal(Number(row.getAttribute("data-open-visitka")));
+      });
+    });
+
     // Выбор количества порций / штук прямо на карточке (например, 4 шт, 8 шт, 12 шт, 16 шт)
     container.querySelectorAll("[data-portion-prod]").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -2036,7 +2360,9 @@
         btn.addEventListener("click", async () => {
           const cid = btn.getAttribute("data-del-comment");
           commentsList = commentsList.filter((x) => String(x.id) !== String(cid));
-          if (serverReachable) {
+          if (getCloudUrl()) {
+            await cloudCall("delete_comment", { id: cid }).catch(() => {});
+          } else if (serverReachable) {
             await fetch("/api/comments/delete", {
               method: "POST",
               headers: authHeaders(),
@@ -2063,8 +2389,13 @@
     const box = document.getElementById("registeredUsersList");
     box.innerHTML = "<p style='font-size:13px; color:var(--text-muted);'>Загрузка клиентов...</p>";
     try {
-      const resp = await fetch("/api/admin/users", { headers: authHeaders() });
-      const data = await resp.json();
+      let data = null;
+      if (getCloudUrl()) {
+        data = await cloudCall("admin_users", {});
+      } else {
+        const resp = await fetch("/api/admin/users", { headers: authHeaders() });
+        data = await resp.json();
+      }
       if (!data.ok) return;
 
       const users = data.users || [];
@@ -2153,8 +2484,13 @@
     const box = document.getElementById("ordersAdminList");
     box.innerHTML = "<p style='font-size:13px; color:var(--text-muted);'>Загрузка заказов...</p>";
     try {
-      const resp = await fetch("/api/admin/orders", { headers: authHeaders() });
-      const data = await resp.json();
+      let data = null;
+      if (getCloudUrl()) {
+        data = await cloudCall("admin_orders", {});
+      } else {
+        const resp = await fetch("/api/admin/orders", { headers: authHeaders() });
+        data = await resp.json();
+      }
       renderOrdersAdminItems(data.orders || []);
     } catch (e) {
       box.innerHTML = "<p style='color:var(--danger);'>Ошибка загрузки заказов.</p>";
@@ -2223,11 +2559,15 @@
       sel.addEventListener("change", async () => {
         const oid = sel.getAttribute("data-order-status");
         const st = sel.value;
-        await fetch("/api/admin/order-status", {
-          method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({ orderId: oid, status: st })
-        }).catch(() => {});
+        if (getCloudUrl()) {
+          await cloudCall("admin_order_status", { orderId: oid, status: st }).catch(() => {});
+        } else {
+          await fetch("/api/admin/order-status", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ orderId: oid, status: st })
+          }).catch(() => {});
+        }
         showToast("Статус заказа #" + oid + ": " + st);
       });
     });
@@ -2615,7 +2955,8 @@
     for (let i = 0; i < 8; i++) setFunc(sz - 1 - i, 8, getBit(fmtBits, i));
     for (let i = 8; i < 15; i++) setFunc(8, sz - 15 + i, getBit(fmtBits, i));
 
-    const pad = 2;
+    // По стандарту ISO/IEC 18004 обязательна чистая белая quiet-zone шириной минимум 4 модуля со всех сторон!
+    const pad = 4;
     const vb = sz + pad * 2;
     let d = "";
     for (let r = 0; r < sz; r++) {
@@ -2634,7 +2975,7 @@
       '<rect width="100%" height="100%" fill="#ffffff"/>' +
       '<path d="' +
       d +
-      '" fill="#1f2621"/>' +
+      '" fill="#000000"/>' +
       "</svg>"
     );
   }
@@ -2672,26 +3013,36 @@
     }
 
     try {
-      const resp = await fetch("/api/auth/qr-start", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ mode: pairDeviceMode && currentUser ? "pair_device" : "login" })
-      });
-      const data = await resp.json();
+      let data = null;
+      if (getCloudUrl()) {
+        data = await cloudCall("qr_start", {});
+      } else {
+        const resp = await fetch("/api/auth/qr-start", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({ mode: pairDeviceMode && currentUser ? "pair_device" : "login" })
+        });
+        data = await resp.json();
+      }
       if (!data.ok) {
         msgEl.textContent = data.error || "Не удалось создать QR-код.";
         return;
       }
 
       activeQrNonce = data.nonce;
-      qrBox.innerHTML = buildQrCodeSvg(data.qrUrl);
+      qrBox.innerHTML = buildQrCodeSvg(data.deepLink || data.qrUrl);
 
       if (!(pairDeviceMode && currentUser)) {
         qrPollTimer = setInterval(async () => {
           if (!activeQrNonce) return;
           try {
-            const pr = await fetch("/api/auth/qr-poll?nonce=" + encodeURIComponent(activeQrNonce));
-            const pd = await pr.json();
+            let pd = null;
+            if (getCloudUrl()) {
+              pd = await cloudCall("qr_poll", { nonce: activeQrNonce });
+            } else {
+              const pr = await fetch("/api/auth/qr-poll?nonce=" + encodeURIComponent(activeQrNonce));
+              pd = await pr.json();
+            }
             if (pd.status === "authenticated" && pd.token && pd.user) {
               stopQrPolling();
               setAuthenticatedSession(pd.token, pd.user);
@@ -2730,7 +3081,7 @@
     } else {
       heading.textContent = "✈️ Telegram";
       formEl.hidden = true;
-      if (serverReachable) {
+      if (getCloudUrl() || serverReachable) {
         startQrLoginSession(false);
       } else {
         document.getElementById("qrCodeContainer").innerHTML = buildQrCodeSvg(location.href);
@@ -3160,24 +3511,22 @@
       const makeAdmin = document.getElementById("targetUserAdminCheck").checked;
 
       try {
-        const resp = await fetch("/api/admin/user-discount", {
-          method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({ telegram, discountPercent, note, makeAdmin })
-        });
-        const data = await resp.json();
+        let data = null;
+        if (getCloudUrl()) {
+          data = await cloudCall("admin_user_discount", { telegram, discountPercent, note });
+        } else {
+          const resp = await fetch("/api/admin/user-discount", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ telegram, discountPercent, note, makeAdmin })
+          });
+          data = await resp.json();
+        }
         if (data.ok) {
           document.getElementById("targetUserTgInput").value = "";
           document.getElementById("targetUserNoteInput").value = "";
           document.getElementById("targetUserAdminCheck").checked = false;
           await refreshUsersAdminList();
-          const stResp = await fetch("/api/auth/status", { headers: authHeaders() });
-          if (stResp.ok) {
-            const st = await stResp.json();
-            if (st.user) currentUser = st.user;
-            renderAuthHeader();
-            updateCartUI();
-          }
           showToast("Сохранено для " + telegram);
         }
       } catch (err) {}
@@ -3271,6 +3620,18 @@
       courierWarn.hidden = !catalogData.store.courierNote;
     });
 
+    // Закрытие визитки блюда
+    document.getElementById("closeDishDetailBtn").addEventListener("click", () => {
+      document.getElementById("dishDetailBackdrop").hidden = true;
+      activeVisitkaProductId = null;
+    });
+    document.getElementById("dishDetailBackdrop").addEventListener("click", (e) => {
+      if (e.target === document.getElementById("dishDetailBackdrop")) {
+        document.getElementById("dishDetailBackdrop").hidden = true;
+        activeVisitkaProductId = null;
+      }
+    });
+
     // Комментарии
     document.getElementById("closeCommentsModalBtn").addEventListener("click", () => {
       document.getElementById("commentsModalBackdrop").hidden = true;
@@ -3296,17 +3657,27 @@
       if (!text || !productId) return;
 
       try {
-        const resp = await fetch("/api/comments", {
-          method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({
+        let data = null;
+        if (getCloudUrl()) {
+          data = await cloudCall("add_comment", {
             productId,
             rating: selectedCommentRating,
             text,
             ...botGuardFields(document.getElementById("addCommentForm"), "comment")
-          })
-        });
-        const data = await resp.json();
+          });
+        } else {
+          const resp = await fetch("/api/comments", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              productId,
+              rating: selectedCommentRating,
+              text,
+              ...botGuardFields(document.getElementById("addCommentForm"), "comment")
+            })
+          });
+          data = await resp.json();
+        }
         if (!data.ok) {
           showToast(data.error || "Не удалось отправить отзыв");
           return;
@@ -3668,26 +4039,38 @@
         (tg ? "\n✈️ Telegram: " + tg : "") +
         (comment ? "\n💬 Комментарий: " + comment : "");
 
-      if (serverReachable) {
+      if (getCloudUrl() || serverReachable) {
         let orderOk = false;
         let orderErr = "";
         try {
-          const resp = await fetch("/api/orders", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({
+          let d = {};
+          if (getCloudUrl()) {
+            d = await cloudCall("create_order", {
               orderId,
               customer: { name, phone, tg, friday, windowTime, deliveryMethod, comment },
               items: calc.activeLines.map((l) => ({ id: l.prod.id, name: l.prod.name, qty: l.qty, sum: l.lineSum })),
               total: calc.finalTotal,
-              updatedCatalogContent: stockChanged ? buildCatalogJsFileContent() : null,
+              updatedCatalog: stockChanged ? catalogData : null,
               ...botGuardFields(document.getElementById("checkoutForm"), "cart")
-            })
-          });
-          const d = await resp.json().catch(() => ({}));
-          orderOk = resp.ok && d.ok !== false;
+            });
+            orderOk = Boolean(d && d.ok);
+          } else {
+            const resp = await fetch("/api/orders", {
+              method: "POST",
+              headers: authHeaders(),
+              body: JSON.stringify({
+                orderId,
+                customer: { name, phone, tg, friday, windowTime, deliveryMethod, comment },
+                items: calc.activeLines.map((l) => ({ id: l.prod.id, name: l.prod.name, qty: l.qty, sum: l.lineSum })),
+                total: calc.finalTotal,
+                updatedCatalogContent: stockChanged ? buildCatalogJsFileContent() : null,
+                ...botGuardFields(document.getElementById("checkoutForm"), "cart")
+              })
+            });
+            d = await resp.json().catch(() => ({}));
+            orderOk = resp.ok && d.ok !== false;
+          }
           orderErr = d.error || "";
-          // Автоматически запоминаем покупателя прямо после первого заказа — без ботов и паролей!
           if (orderOk && !currentUser && d.autoToken && d.autoUser) {
             setAuthenticatedSession(d.autoToken, d.autoUser);
           }

@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <!-- Шапка -->
@@ -637,6 +637,14 @@
     </div>
   </div>
 
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: ОТКРЫТАЯ ВИЗИТКА БЛЮДА (ДЛЯ ТЕЛЕФОНОВ И БЫСТРОГО ПРОСМОТРА) ==================== -->
+  <div class="modal-backdrop" id="dishDetailBackdrop" hidden>
+    <div class="modal-card dish-visitka-card">
+      <button type="button" class="close-btn dish-visitka-close" id="closeDishDetailBtn" aria-label="Закрыть">✕</button>
+      <div id="dishDetailBody"></div>
+    </div>
+  </div>
+
   <!-- ==================== МОДАЛЬНОЕ ОКНО: КОММЕНТАРИИ К БЛЮДУ ==================== -->
   <div class="modal-backdrop" id="commentsModalBackdrop" hidden>
     <div class="modal-card">
@@ -892,7 +900,7 @@
     </div>
   </footer>
 
-  <script src="catalog.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="catalog.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
