@@ -1,0 +1,338 @@
+// Каталог и настройки магазина «Прилавок Леи»
+// Обновлено администратором: 28.12.2026, 10:44:00
+
+window.PRILAVOK_DEFAULT_DATA = {
+  "store": {
+    "name": "Прилавок Леи",
+    "tagline": "Домашняя еврейская кухня в Санкт-Петербурге",
+    "heroKicker": "✡ Домашняя кухня к Шаббату и пятничному столу",
+    "motto": "Еврейская еда для еврейских ртов — готовим по-домашнему к пятничному столу и Шаббату",
+    "currency": "₽",
+    "bannerImage": "images/photo_371159612201.jpg",
+    "highlights": [
+      {
+        "label": "Выдача заказов",
+        "value": "Пятница · 07:00 – 14:00"
+      },
+      {
+        "label": "Оплата",
+        "value": "Банковской картой онлайн"
+      },
+      {
+        "label": "Самовывоз / Курьер",
+        "value": "СПб, Дыбенко 36к1, 3 парадная"
+      }
+    ],
+    "showAnnouncementBar": false,
+    "announcementTitle": "",
+    "rulesNote": "",
+    "pickupAddress": "Санкт-Петербург, ул. Дыбенко, 36к1, 3 парадная",
+    "pickupDay": "Только по пятницам",
+    "pickupHours": "07:00 – 14:00",
+    "timeWindows": [
+      "07:00 – 09:30",
+      "09:30 – 12:00",
+      "12:00 – 14:00"
+    ],
+    "minDaysAdvance": 2,
+    "pickupCardTitle": "🏠 Самовывоз",
+    "courierCardTitle": "🚕 Свой курьер",
+    "courierNote": "При выборе доставки курьером необходимо самостоятельно заказать курьера ко времени выдачи с 07:00 до 14:00.",
+    "paymentLabel": "Банковской картой онлайн",
+    "paymentCheckoutNote": "Заказ сохраняется на сайте в списке заказов «Прилавка Леи», после чего открывается оплата.",
+    "agreementText": "Подтверждаю условия «Прилавка Леи»: выдача только по пятницам с 07:00 до 14:00, заказ минимум за 2 дня, курьер вызывается самостоятельно.",
+    "footerAbout": "Домашняя еврейская кулинария Леи Вульфсон в Санкт-Петербурге.",
+    "yoomoneyReceiver": "4100119661886301",
+    "enableDirectYoomoney": true,
+    "sbpPhone": "",
+    "sbpBank": "",
+    "sbpRecipient": "",
+    "auth": {
+      "primaryAdminUsername": "HuKoH52",
+      "primaryAdminId": 1103274228
+    }
+  },
+  "promotions": [],
+  "ads": [],
+  "categories": [
+    {
+      "id": "parve",
+      "sourceId": 21796,
+      "name": "Парве",
+      "subtitle": "",
+      "badge": "Парве",
+      "image": "images/photo_b862f99174cf.jpg"
+    },
+    {
+      "id": "fish",
+      "sourceId": 21794,
+      "name": "Рыба",
+      "subtitle": "",
+      "badge": "Рыба",
+      "image": "images/photo_85a8bb5f30d2.jpg"
+    },
+    {
+      "id": "meat",
+      "sourceId": 21793,
+      "name": "Мясо",
+      "subtitle": "",
+      "badge": "Мясо",
+      "image": "images/photo_0c5988d4af71.jpg"
+    }
+  ],
+  "products": [
+    {
+      "id": 139560,
+      "categoryId": "parve",
+      "name": "Закусочный салат",
+      "price": 1500,
+      "oldPrice": null,
+      "weight": "",
+      "description": "",
+      "available": true,
+      "image": "images/photo_eefcb104517e.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 138972,
+      "categoryId": "parve",
+      "name": "Блинчики с грибами",
+      "price": 800,
+      "oldPrice": 880,
+      "weight": "4 шт",
+      "description": "",
+      "available": true,
+      "image": "images/photo_6cf45ef88ee3.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 138970,
+      "categoryId": "parve",
+      "name": "Картофель Айдахо",
+      "price": 950,
+      "oldPrice": null,
+      "weight": "",
+      "description": "",
+      "available": true,
+      "image": "images/photo_24d1a22e638c.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 138472,
+      "categoryId": "parve",
+      "name": "Морковь с чесноком и майонезом",
+      "price": 300,
+      "oldPrice": 350,
+      "weight": "500 г",
+      "description": "",
+      "available": true,
+      "image": "images/photo_d85a4594ab6f.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 138470,
+      "categoryId": "parve",
+      "name": "Салат с капустой",
+      "price": 700,
+      "oldPrice": null,
+      "weight": "",
+      "description": "",
+      "available": true,
+      "image": "images/photo_5a18f0e769d6.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 138469,
+      "categoryId": "parve",
+      "name": "Винегрет",
+      "price": 750,
+      "oldPrice": 800,
+      "weight": "500 г",
+      "description": "",
+      "available": true,
+      "image": "images/photo_080d0c54d0a2.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 150002,
+      "categoryId": "fish",
+      "name": "Форель запечённая",
+      "price": 4500,
+      "oldPrice": 4700,
+      "weight": "",
+      "description": "",
+      "available": true,
+      "image": "images/photo_82887495ddaf.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139230,
+      "categoryId": "fish",
+      "name": "Фаршированные котлетки из карпа",
+      "price": 4000,
+      "oldPrice": null,
+      "weight": "",
+      "description": "",
+      "available": true,
+      "image": "images/photo_bc562b8e4bc2.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139229,
+      "categoryId": "fish",
+      "name": "Фаршированный карп",
+      "price": 4000,
+      "oldPrice": null,
+      "weight": "",
+      "description": "",
+      "available": false,
+      "image": "images/photo_a680da1213ad.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139228,
+      "categoryId": "fish",
+      "name": "Шуба",
+      "price": 1250,
+      "oldPrice": 1300,
+      "weight": "500 г",
+      "description": "",
+      "available": true,
+      "image": "images/photo_19b0e7ad7c58.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139227,
+      "categoryId": "fish",
+      "name": "Котлеты рыбные",
+      "price": 1000,
+      "oldPrice": 1050,
+      "weight": "5 шт",
+      "description": "",
+      "available": true,
+      "image": "images/photo_14c1f9e4d7bb.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139226,
+      "categoryId": "fish",
+      "name": "Малосольная форель",
+      "price": 1000,
+      "oldPrice": 1200,
+      "weight": "200 г",
+      "description": "",
+      "available": true,
+      "image": "images/photo_ecedc30ac8cf.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139225,
+      "categoryId": "fish",
+      "name": "Форшмак",
+      "price": 2500,
+      "oldPrice": null,
+      "weight": "",
+      "description": "",
+      "available": true,
+      "image": "images/photo_81e57d445e5a.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139224,
+      "categoryId": "fish",
+      "name": "Салат «Мяу»",
+      "price": 750,
+      "oldPrice": 810,
+      "weight": "300 г",
+      "description": "",
+      "available": true,
+      "image": "images/photo_284c8dc7c9c4.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139223,
+      "categoryId": "fish",
+      "name": "Рыба в томате",
+      "price": 1500,
+      "oldPrice": 1600,
+      "weight": "500 г",
+      "description": "",
+      "available": true,
+      "image": "images/photo_238458a2393e.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 139222,
+      "categoryId": "fish",
+      "name": "Мимоза",
+      "price": 750,
+      "oldPrice": 840,
+      "weight": "300 г",
+      "description": "",
+      "available": true,
+      "image": "images/photo_6809e23dec26.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 138966,
+      "categoryId": "meat",
+      "name": "Салат Оливье",
+      "price": 2500,
+      "oldPrice": null,
+      "weight": "",
+      "description": "",
+      "available": true,
+      "image": "images/photo_0cd1735fae03.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    },
+    {
+      "id": 138454,
+      "categoryId": "meat",
+      "name": "Блины с мясом",
+      "price": 1000,
+      "oldPrice": 1080,
+      "weight": "4 шт",
+      "description": "",
+      "available": true,
+      "image": "images/photo_8d1c9932d08d.jpg",
+      "hidden": false,
+      "stockLimit": null,
+      "maxPerOrder": null
+    }
+  ],
+  "initialComments": []
+};

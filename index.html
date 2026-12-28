@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Прилавок Леи — Домашняя еврейская кухня</title>
+  <meta name="description" content="Прилавок Леи — домашняя еврейская кухня в Санкт-Петербурге. Форшмак, фаршированная рыба, форель, салаты и блинчики к пятничному столу." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=6" />
+</head>
+<body>
+  <!-- Шапка -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand">
+        <div class="brand-mark">Л</div>
+        <div>
+          <div class="brand-title" id="brandTitle">Прилавок Леи</div>
+          <div class="brand-sub" id="brandSub">Домашняя еврейская кухня</div>
+        </div>
+      </a>
+
+      <div class="topbar-actions">
+        <!-- Инструменты администратора (видны СТРОГО только администратору) -->
+        <button type="button" class="btn btn-amber" id="quickAddDishTopBtn" hidden>
+          ➕ Добавить блюдо
+        </button>
+        <button type="button" class="btn btn-outline" id="toggleEditorBtn" hidden>
+          ✏️ Редактор
+        </button>
+        <button type="button" class="btn btn-outline" id="openOrdersAdminBtn" hidden>
+          📦 Заказы
+        </button>
+        <button type="button" class="btn btn-outline" id="openUsersAdminBtn" hidden>
+          👥 Клиенты
+        </button>
+        <button type="button" class="btn btn-outline" id="openStoreSettingsBtn" hidden>
+          ⚙️ Настройки
+        </button>
+        <button type="button" class="btn btn-outline" id="openAdsAdminBtn" hidden>
+          📢 Реклама
+        </button>
+
+        <!-- Кнопка беспарольного входа и запоминания профиля (без ботов и паролей) -->
+        <button type="button" class="btn btn-tg" id="openAuthBtn">
+          ✈️ Войти
+        </button>
+        <div class="user-pill" id="userBadgePill" hidden>
+          <span id="userBadgeText"></span>
+          <button type="button" class="link-btn" id="logoutBtn" style="margin-left:4px;">Выйти</button>
+        </div>
+
+        <button type="button" class="btn btn-primary" id="openCartBtn">
+          🛒 Корзина <span class="cart-pill-count" id="headerCartCount">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ВЕРХНИЙ СУШИ-БЕЛТ С ПОСЛЕДНИМИ АКТУАЛЬНЫМИ КОММЕНТАРИЯМИ К БЛЮДАМ -->
+  <section class="sushi-belt-section" aria-label="Живая лента отзывов к блюдам">
+    <div class="container sushi-belt-header">
+      <div class="sushi-belt-label">
+        <span class="live-dot"></span>
+        <span>Суши-белт живых отзывов к блюдам</span>
+      </div>
+      <span>Отзывы реальных покупателей сайта</span>
+    </div>
+    <div class="sushi-belt-viewport">
+      <div class="sushi-belt-track" id="sushiBeltTrack"></div>
+    </div>
+  </section>
+
+  <main id="top" class="container">
+    <!-- Персональная скидка клиента (видна только тому человеку, которому админ её назначил) -->
+    <div class="promo-applied-box" id="personalDiscountBanner" hidden style="margin-top: 14px; font-size: 14px;"></div>
+
+    <!-- Главный баннер (все надписи и инфо-плашки редактируются админом в «⚙️ Настройки») -->
+    <section class="hero">
+      <div class="hero-card">
+        <div class="hero-content">
+          <div class="hero-kicker" id="heroKickerText">✡ Домашняя кухня к Шаббату и пятничному столу</div>
+          <h1 id="heroTitle">Прилавок Леи</h1>
+          <p class="hero-motto" id="heroMotto">
+            Еврейская еда для еврейских ртов — готовим по-домашнему к пятничному столу и Шаббату.
+          </p>
+
+          <div class="hero-highlights" id="heroHighlightsGrid"></div>
+
+          <div class="hero-cta-row">
+            <a href="#menuSection" class="btn btn-amber">Перейти к меню</a>
+            <button type="button" class="btn btn-outline" id="heroEditWeightsBtn" hidden style="background: rgba(255,243,214,0.2); color: #ffe6b8; border-color: rgba(255,225,170,0.45);">
+              ⚙️ Изменить тексты и условия
+            </button>
+          </div>
+        </div>
+
+        <div class="hero-visual" id="heroVisual">
+          <img id="heroBannerImg" alt="Прилавок Леи" referrerpolicy="no-referrer" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Блок акций (пуст по умолчанию; показывает общие акции или персональные предложения конкретному вошедшему человеку) -->
+    <section class="promos-strip" id="promosStrip" hidden></section>
+
+    <!-- Рекламные плашки (блок полностью скрыт, если активной рекламы нет; показывается до 3 плашек) -->
+    <section class="ads-strip" id="adsStrip" hidden aria-label="Реклама"></section>
+
+    <!-- Вызываемая информационная плашка под баннером (по умолчанию скрыта, включается и настраивается админом) -->
+    <div class="rules-strip" id="rulesStripBar" hidden>
+      <div id="announcementTitleBox"></div>
+      <div id="rulesNoteText"></div>
+    </div>
+
+    <!-- Панель администратора (доступна СТРОГО только администратору) -->
+    <section class="editor-panel" id="editorPanel" hidden>
+      <div class="editor-header">
+        <div>
+          <h2>👑 Панель администратора</h2>
+          <p>
+            Быстро добавляйте блюда, меняйте граммовки, цены, условия выдачи/оплаты и назначайте персональные скидки или акции выбранным людям.
+          </p>
+        </div>
+        <div class="editor-actions">
+          <button type="button" class="btn btn-primary" id="addProductBtn">➕ Добавить блюдо</button>
+          <button type="button" class="btn btn-amber" id="openPromosManagerBtn">🎁 Акции и подарки</button>
+          <button type="button" class="btn btn-outline" id="openUsersFromPanelBtn">👥 Персональные скидки</button>
+          <button type="button" class="btn btn-outline" id="openSettingsFromPanelBtn">⚙️ Тексты и плашки</button>
+          <button type="button" class="btn btn-outline" id="openAdsFromPanelBtn">📢 Реклама</button>
+          <button type="button" class="btn btn-outline" id="openQrSetupFromPanelBtn">📱 QR-вход на телефон</button>
+          <button type="button" class="btn btn-outline" id="addCategoryBtn">+ Категория</button>
+          <button type="button" class="btn btn-outline" id="exportCatalogBtn">💾 Скачать catalog.js</button>
+        </div>
+      </div>
+      <div class="editor-stats">
+        <span id="editorStatsText">Всего блюд: 18</span>
+        <span id="saveModeStatus">Все изменения автоматически сохраняются на сервере</span>
+      </div>
+    </section>
+
+    <!-- Навигация по категориям и поиск -->
+    <section id="menuSection">
+      <div class="controls-bar">
+        <div class="category-tabs" id="categoryTabs" role="tablist"></div>
+
+        <div class="search-filters">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="search" id="searchInput" placeholder="Найти форшмак, форель, блины..." />
+          </div>
+          <div class="catalog-promo-inline" id="catalogPromoInline">
+            <button type="button" class="btn btn-outline" id="toggleCatalogPromoBtn" style="padding:7px 13px; font-size:12.5px;">
+              🏷 Промокод
+            </button>
+            <div class="catalog-promo-pop" id="catalogPromoPop" hidden>
+              <input type="text" id="catalogPromoInput" placeholder="КОД АКЦИИ" />
+              <button type="button" class="btn btn-amber" id="applyCatalogPromoBtn" style="padding:6px 12px; font-size:12px;">ОК</button>
+              <button type="button" class="link-btn danger" id="clearCatalogPromoBtn" hidden title="Сбросить промокод">✕</button>
+            </div>
+          </div>
+          <label class="filter-check">
+            <input type="checkbox" id="onlyDiscountCheck" />
+            <span>Со старой ценой</span>
+          </label>
+          <label class="filter-check">
+            <input type="checkbox" id="onlyAvailableCheck" />
+            <span>В наличии</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Витрина товаров -->
+      <div id="catalogContainer"></div>
+    </section>
+  </main>
+
+  <!-- Плавающая плашка корзины на телефоне -->
+  <div class="mobile-cart-bar" id="mobileCartBar">
+    <div>
+      <strong id="mobileCartCount">0 блюд</strong> · <span id="mobileCartTotal">0 ₽</span>
+    </div>
+    <div>Оформить →</div>
+  </div>
+
+  <!-- Боковая корзина и оформление заказа -->
+  <div class="backdrop" id="cartBackdrop" hidden>
+    <aside class="drawer" aria-label="Корзина заказа">
+      <div class="drawer-header">
+        <h2>Ваш заказ</h2>
+        <button type="button" class="close-btn" id="closeCartBtn" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="drawer-body">
+        <div id="cartItemsContainer"></div>
+
+        <div id="checkoutSection" hidden>
+          <div id="cartPromoHints"></div>
+
+          <div class="promocode-row" id="cartPromoCodeRow" hidden>
+            <input type="text" id="promoCodeInput" placeholder="Введите промокод" />
+            <button type="button" class="btn btn-outline" id="applyPromoCodeBtn">Применить</button>
+          </div>
+
+          <div class="cart-summary-box" id="cartSummaryBox"></div>
+
+          <form id="checkoutForm">
+            <input type="text" class="hp-field" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+            <div class="form-section-title" id="checkoutDeliveryHeading">Получение заказа</div>
+            <div class="radio-cards">
+              <div class="radio-card selected" data-delivery="pickup" id="cardPickup">
+                <strong id="cardPickupTitle">🏠 Самовывоз</strong>
+                <span id="cardPickupAddr">Дыбенко 36к1, 3 парадная</span>
+              </div>
+              <div class="radio-card" data-delivery="courier" id="cardCourier">
+                <strong id="cardCourierTitle">🚕 Свой курьер</strong>
+                <span id="cardCourierHours">Вызов курьера ко времени выдачи</span>
+              </div>
+            </div>
+
+            <div class="notice-callout" id="courierWarning" hidden></div>
+
+            <div class="form-group">
+              <label for="pickupFridaySelect" id="pickupDateLabel">Дата выдачи</label>
+              <select id="pickupFridaySelect" required></select>
+            </div>
+
+            <div class="form-group">
+              <label for="pickupTimeWindow">Интервал времени</label>
+              <select id="pickupTimeWindow"></select>
+            </div>
+
+            <div class="form-section-title">Оплата и контакты</div>
+            <div class="notice-callout" id="paymentCheckoutCallout" style="background:#eef5fb; border-color:#bdd8f1; color:#184a78;"></div>
+
+            <div class="form-group">
+              <label for="customerName">Ваше имя *</label>
+              <input type="text" id="customerName" required placeholder="Например, Давид" />
+            </div>
+
+            <div class="form-group">
+              <label for="customerPhone">Телефон для связи *</label>
+              <input type="tel" id="customerPhone" required placeholder="+7 (999) 000-00-00" />
+            </div>
+
+            <div class="form-group">
+              <label for="customerTg">Ваш Telegram для связи</label>
+              <input type="text" id="customerTg" placeholder="@username" />
+            </div>
+
+            <div class="form-group">
+              <label for="customerComment">Комментарий к заказу</label>
+              <textarea id="customerComment" placeholder="Пожелания к заказу..."></textarea>
+            </div>
+
+            <label class="agreement-row">
+              <input type="checkbox" id="rulesAgreeCheck" required checked />
+              <span id="agreementTextSpan"></span>
+            </label>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; font-size: 15px;">
+              Оформить заказ
+            </button>
+          </form>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: ПРОСТОЕ СОЗДАНИЕ / РЕДАКТИРОВАНИЕ БЛЮДА ==================== -->
+  <div class="modal-backdrop" id="productModalBackdrop" hidden>
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-header-row">
+        <h3 id="productModalTitle">Новое блюдо</h3>
+        <button type="button" class="close-btn" id="cancelProductModalBtn">✕</button>
+      </div>
+      <form id="productForm">
+        <input type="hidden" id="editProdId" />
+        <select id="editProdCategory" hidden required></select>
+
+        <!-- 1. Категория в 1 клик -->
+        <div class="form-group">
+          <label>1. Выберите категорию</label>
+          <div class="cat-pill-picker" id="modalCategoryPills"></div>
+        </div>
+
+        <!-- 2. Фотография -->
+        <div class="form-group">
+          <label>2. Фотография блюда</label>
+          <div class="photo-dropzone" id="modalPhotoDropzone">
+            <img id="modalPhotoPreview" class="photo-dropzone-preview" alt="Превью блюда" hidden />
+            <div id="modalPhotoPrompt">
+              <div style="font-size:28px; line-height:1.1; margin-bottom:4px;">📷</div>
+              <div style="font-weight:700; font-size:13.5px;">Нажмите или перетащите фото сюда</div>
+              <div style="font-size:12px; color:var(--text-soft);">JPG, PNG или WebP</div>
+            </div>
+          </div>
+          <input type="file" id="editProdImageFile" accept="image/*" hidden />
+        </div>
+
+        <!-- 3. Название и короткое описание -->
+        <div class="form-group">
+          <label for="editProdName">3. Название блюда *</label>
+          <input type="text" id="editProdName" required placeholder="Например: Форшмак домашний" />
+        </div>
+
+        <div class="form-group">
+          <label for="editProdDesc">Описание или заметка к блюду</label>
+          <textarea id="editProdDesc" placeholder="Коротко о составе или вкусе..."></textarea>
+        </div>
+
+        <!-- 4. Штуки/вес, количество в наличии и цена -->
+        <div class="inline-editor-row-3">
+          <div class="form-group" style="margin-bottom:6px;">
+            <label for="editProdWeight">Штуки / вес</label>
+            <input type="text" id="editProdWeight" placeholder="500 г / 4 шт" />
+          </div>
+          <div class="form-group" style="margin-bottom:6px;">
+            <label for="editProdStockLimit">Кол-во порций</label>
+            <input type="number" id="editProdStockLimit" min="0" step="1" placeholder="Без лимита" />
+          </div>
+          <div class="form-group" style="margin-bottom:6px;">
+            <label for="editProdPrice">Цена (₽) *</label>
+            <input type="number" id="editProdPrice" required min="0" step="10" placeholder="1000" />
+          </div>
+        </div>
+
+        <div class="weight-presets" style="margin-bottom: 12px;" id="modalQuickWeightChips">
+          <button type="button" class="preset-chip" data-modal-weight="200 г">200 г</button>
+          <button type="button" class="preset-chip" data-modal-weight="300 г">300 г</button>
+          <button type="button" class="preset-chip" data-modal-weight="500 г">500 г</button>
+          <button type="button" class="preset-chip" data-modal-weight="1 кг">1 кг</button>
+          <button type="button" class="preset-chip" data-modal-weight="4 шт">4 шт</button>
+          <button type="button" class="preset-chip" data-modal-weight="5 шт">5 шт</button>
+          <button type="button" class="preset-chip" data-modal-weight="1 шт">1 шт</button>
+        </div>
+
+        <!-- Редкие опции под спойлером -->
+        <details class="advanced-spoiler" id="modalAdvancedDetails">
+          <summary>⚙️ Дополнительно (скидка на блюдо, лимит в одни руки, скрытие)</summary>
+          <div class="inline-editor-row">
+            <div class="form-group">
+              <label for="editProdBasePrice">Старая цена до скидки (₽)</label>
+              <input type="number" id="editProdBasePrice" min="0" step="10" placeholder="Напр. 1200" />
+            </div>
+            <div class="form-group">
+              <label for="editProdDiscountPct">Или скидка (%)</label>
+              <input type="number" id="editProdDiscountPct" min="0" max="95" step="1" placeholder="0" />
+            </div>
+          </div>
+
+          <div class="weight-presets" style="margin-bottom: 10px;" id="modalDiscountChips">
+            <button type="button" class="preset-chip" data-disc-pct="0">Без скидки</button>
+            <button type="button" class="preset-chip" data-disc-pct="10">−10%</button>
+            <button type="button" class="preset-chip" data-disc-pct="15">−15%</button>
+            <button type="button" class="preset-chip" data-disc-pct="20">−20%</button>
+            <button type="button" class="preset-chip" data-disc-pct="25">−25%</button>
+          </div>
+
+          <div class="inline-editor-row">
+            <div class="form-group">
+              <label for="editProdMaxPerOrder">Макс. порций в один заказ</label>
+              <input type="number" id="editProdMaxPerOrder" min="1" step="1" placeholder="Напр. 2" />
+            </div>
+            <div class="form-group">
+              <label for="editProdImageUrl">Ссылка на фото</label>
+              <input type="text" id="editProdImageUrl" placeholder="https://..." />
+            </div>
+          </div>
+
+          <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:4px;">
+            <label class="filter-check">
+              <input type="checkbox" id="editProdAvailable" checked />
+              <span><strong>В наличии</strong></span>
+            </label>
+            <label class="filter-check">
+              <input type="checkbox" id="editProdHidden" />
+              <span><strong>Скрыть с витрины</strong></span>
+            </label>
+          </div>
+        </details>
+
+        <button type="submit" class="btn btn-primary" id="saveProdSubmitBtn" style="width:100%; padding:13px; font-size:15px;">
+          Готово — добавить в меню
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: НАСТРОЙКИ ВСЕХ НАДПИСЕЙ, УСЛОВИЙ ВЫДАЧИ И ОПЛАТЫ ==================== -->
+  <div class="modal-backdrop" id="storeSettingsBackdrop" hidden>
+    <div class="modal-card" style="max-width: 660px;">
+      <div class="modal-header-row">
+        <h3>⚙️ Настройки текстов, выдачи и оплаты</h3>
+        <button type="button" class="close-btn" id="closeStoreSettingsBtn">✕</button>
+      </div>
+      <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">
+        Здесь вы можете изменить любые надписи на сайте, время выдачи, адрес самовывоза, условия курьера, оплату и добавить свои информационные плашки на главный баннер.
+      </p>
+
+      <form id="storeSettingsForm">
+        <div class="form-section-title" style="margin-top:0;">Шапка и главный баннер</div>
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="setStoreName">Название сайта</label>
+            <input type="text" id="setStoreName" required />
+          </div>
+          <div class="form-group">
+            <label for="setStoreTagline">Подзаголовок в шапке</label>
+            <input type="text" id="setStoreTagline" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="setHeroKicker">Плашка над заголовком баннера</label>
+          <input type="text" id="setHeroKicker" />
+        </div>
+
+        <div class="form-group">
+          <label for="setStoreMotto">Описание под заголовком баннера</label>
+          <textarea id="setStoreMotto"></textarea>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; margin: 12px 0 8px;">
+          <div class="form-section-title" style="margin:0;">Информационные плашки на баннере</div>
+          <button type="button" class="btn btn-outline" id="addHighlightRowBtn" style="padding:5px 12px; font-size:12px;">
+            + Добавить плашку
+          </button>
+        </div>
+        <div id="highlightsEditorList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
+
+        <div class="form-section-title">Выдача, самовывоз и курьер</div>
+        <div class="inline-editor-row-3">
+          <div class="form-group">
+            <label for="setPickupDay">Дни выдачи</label>
+            <input type="text" id="setPickupDay" placeholder="Только по пятницам" />
+          </div>
+          <div class="form-group">
+            <label for="setPickupHours">Часы выдачи</label>
+            <input type="text" id="setPickupHours" placeholder="07:00 – 14:00" />
+          </div>
+          <div class="form-group">
+            <label for="setMinDays">Предзаказ за (дней)</label>
+            <input type="number" id="setMinDays" min="0" max="14" step="1" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="setPickupAddress">Адрес самовывоза</label>
+          <input type="text" id="setPickupAddress" />
+        </div>
+
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="setPickupCardTitle">Заголовок кнопки самовывоза</label>
+            <input type="text" id="setPickupCardTitle" />
+          </div>
+          <div class="form-group">
+            <label for="setCourierCardTitle">Заголовок кнопки курьера</label>
+            <input type="text" id="setCourierCardTitle" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="setTimeWindows">Интервалы времени в корзине (через запятую)</label>
+          <input type="text" id="setTimeWindows" placeholder="07:00 – 09:30, 09:30 – 12:00, 12:00 – 14:00" />
+        </div>
+
+        <div class="form-group">
+          <label for="setCourierNote">Предупреждение при выборе курьера</label>
+          <textarea id="setCourierNote"></textarea>
+        </div>
+
+        <div class="form-section-title">Вызываемая плашка-объявление под главным баннером</div>
+        <div style="background:var(--surface-warm); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:12px;">
+          <label class="filter-check" style="margin-bottom:10px; font-weight:700; color:var(--text);">
+            <input type="checkbox" id="setShowAnnouncementBar" />
+            <span>Показывать эту плашку на сайте (когда выключено — плашка полностью убрана)</span>
+          </label>
+          <div class="inline-editor-row">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="setAnnouncementTitle">Левая часть плашки (заголовок / дата)</label>
+              <input type="text" id="setAnnouncementTitle" placeholder="Например: Приём заказов открыт" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="setRulesNote">Правая часть плашки (текст объявления)</label>
+              <input type="text" id="setRulesNote" placeholder="Любой ваш текст объявления" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="setAgreementText">Текст галочки согласия при оформлении заказа</label>
+          <textarea id="setAgreementText"></textarea>
+        </div>
+
+        <div class="form-section-title">Оплата и подвал сайта</div>
+        <div class="form-group">
+          <label for="setPaymentCheckoutNote">Пояснение об оплате в корзине</label>
+          <textarea id="setPaymentCheckoutNote"></textarea>
+        </div>
+
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="setYoomoneyReceiver">Номер кошелька ЮMoney для оплаты картой</label>
+            <input type="text" id="setYoomoneyReceiver" />
+          </div>
+          <div class="form-group" style="display:flex; align-items:center; padding-top:20px;">
+            <label class="filter-check">
+              <input type="checkbox" id="setEnableYoomoney" />
+              <span>Показывать кнопку онлайн-оплаты картой</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-section-title">Оплата переводом по СБП (без комиссии эквайринга)</div>
+        <p style="margin:0 0 8px; font-size:12.5px; color:var(--text-muted);">
+          Если указать телефон, после оформления заказа покупатель увидит реквизиты для перевода по СБП с номером заказа в комментарии. Оставьте поле пустым, чтобы этот способ не показывался.
+        </p>
+        <div class="inline-editor-row-3">
+          <div class="form-group">
+            <label for="setSbpPhone">Телефон для СБП</label>
+            <input type="text" id="setSbpPhone" placeholder="+7 900 000-00-00" />
+          </div>
+          <div class="form-group">
+            <label for="setSbpBank">Банк получателя</label>
+            <input type="text" id="setSbpBank" placeholder="Например, Т-Банк" />
+          </div>
+          <div class="form-group">
+            <label for="setSbpRecipient">Получатель</label>
+            <input type="text" id="setSbpRecipient" placeholder="Лея В." />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="setFooterAbout">Текст «О нас» внизу сайта</label>
+          <input type="text" id="setFooterAbout" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%; padding:13px; font-size:15px;">
+          Сохранить все надписи и настройки
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: ВХОД И ЗАПОМИНАНИЕ ПРОФИЛЯ БЕЗ БОТОВ И БЕЗ ПАРОЛЕЙ ==================== -->
+  <div class="modal-backdrop" id="authModalBackdrop" hidden>
+    <div class="modal-card" style="max-width: 450px;">
+      <div class="modal-header-row">
+        <h3 id="authModalHeading">✈️ Вход на сайт</h3>
+        <button type="button" class="close-btn" id="closeAuthModalBtn">✕</button>
+      </div>
+
+      <!-- Режим 1: Обычный вход (запомнить меня в 1 клик ИЛИ по QR-коду с телефона — без ботов и паролей!) -->
+      <div id="guestAndQrLoginView">
+        <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">
+          Покупать можно сразу без входа. Чтобы сайт запомнил вас для отзывов и личных скидок — укажите имя и <code>@telegram</code> (без паролей!) или отсканируйте QR-код с телефона:
+        </p>
+
+        <form id="quickRememberForm" style="margin-bottom:14px;">
+          <div class="inline-editor-row">
+            <div class="form-group" style="margin-bottom:8px;">
+              <label for="quickNameInput">Ваше имя *</label>
+              <input type="text" id="quickNameInput" required placeholder="Например, Анна" />
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+              <label for="quickTgInput">Ваш @telegram</label>
+              <input type="text" id="quickTgInput" placeholder="@username" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-tg" style="width:100%; padding:11px;">
+            ✓ Войти и запомнить меня
+          </button>
+        </form>
+
+        <div style="text-align:center; border-top:1px solid var(--border); padding-top:12px;">
+          <div style="font-size:12.5px; font-weight:700; color:var(--text-muted); margin-bottom:8px;" id="qrSectionCaption">
+            Или отсканируйте QR-код камерой телефона для быстрого входа:
+          </div>
+          <div class="qr-box-frame" id="qrCodeContainer" style="width:190px; height:190px;">
+            <div class="qr-loading-placeholder">Генерируем QR-код…</div>
+          </div>
+          <button type="button" class="btn btn-outline" id="qrRefreshBtn" hidden style="margin-top:8px; width:100%;">
+            🔄 Обновить QR-код
+          </button>
+          <div class="qr-status-pill" id="qrWaitStatus">
+            <span class="live-dot"></span>
+            <span id="qrWaitStatusText">Ожидаем сканирования QR-кода…</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Режим 2: Подтверждение QR-кода, когда открыли ссылку с телефона -->
+      <div id="qrPhoneConfirmView" hidden style="text-align:center;">
+        <p style="margin:0 0 12px; font-size:13.5px; color:var(--text-muted);" id="qrPhoneConfirmDesc">
+          Подтвердите быстрый вход на сайт (без паролей и без ботов):
+        </p>
+        <div id="qrPhoneGuestFields">
+          <div class="form-group" style="text-align:left;">
+            <label for="qrPhoneNameInput">Ваше имя *</label>
+            <input type="text" id="qrPhoneNameInput" placeholder="Ваше имя" />
+          </div>
+          <div class="form-group" style="text-align:left;">
+            <label for="qrPhoneTgInput">Ваш @telegram</label>
+            <input type="text" id="qrPhoneTgInput" placeholder="@username" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" id="confirmQrOnPhoneBtn" style="width:100%; padding:13px; font-size:15px;">
+          ✅ Подтвердить вход
+        </button>
+      </div>
+
+      <!-- Быстрый вход владельца Льва (@HuKoH52) на его компьютере в 1 клик -->
+      <div id="localOwnerShortcutBox" hidden style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
+        <button type="button" class="btn btn-amber" id="localOwnerLoginBtn" style="width:100%; font-size:13px;">
+          👑 Войти как владелец Лев (@HuKoH52)
+        </button>
+      </div>
+
+      <!-- Вход владельца на GitHub Pages (сохранение изменений меню напрямую в репозиторий GitHub) -->
+      <details id="githubOwnerBox" class="advanced-spoiler" hidden style="margin-top:12px; text-align:left;">
+        <summary>👑 Вход владельца (GitHub Pages)</summary>
+        <p style="margin:0 0 8px; font-size:12px; color:var(--text-muted);">
+          Вставьте ваш Personal Access Token от GitHub (с правом <code>Contents: Read &amp; Write</code> на репозиторий сайта), чтобы редактировать меню прямо в браузере.
+        </p>
+        <div class="form-group" style="margin-bottom:8px;">
+          <input type="password" id="githubPatInput" placeholder="ghp_... или github_pat_..." autocomplete="off" />
+        </div>
+        <button type="button" class="btn btn-amber" id="githubOwnerLoginBtn" style="width:100%; font-size:13px;">
+          Войти как администратор
+        </button>
+      </details>
+
+      <div id="authStatusMsg" style="margin-top:10px; font-size:13px; color:var(--danger); text-align:center;"></div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: КЛИЕНТЫ И ПЕРСОНАЛЬНЫЕ СКИДКИ ==================== -->
+  <div class="modal-backdrop" id="usersAdminBackdrop" hidden>
+    <div class="modal-card" style="max-width: 680px;">
+      <div class="modal-header-row">
+        <h3>👥 Покупатели и персональные скидки</h3>
+        <button type="button" class="close-btn" id="closeUsersAdminBtn">✕</button>
+      </div>
+      <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">
+        Назначайте персональную скидку любому человеку по его <code>@telegram</code> (она появится лично у него!) или выдайте права админа маме.
+      </p>
+
+      <form id="assignUserDiscountForm" style="background:var(--surface-warm); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:16px;">
+        <div class="form-section-title" style="margin-top:0;">Назначить личную скидку или права человеку</div>
+        <div class="inline-editor-row-3">
+          <div class="form-group" style="margin-bottom:8px;">
+            <label for="targetUserTgInput">Telegram клиента *</label>
+            <input type="text" id="targetUserTgInput" required placeholder="@username" />
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label for="targetUserDiscInput">Личная скидка (%)</label>
+            <input type="number" id="targetUserDiscInput" min="0" max="95" step="1" value="10" />
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label for="targetUserNoteInput">Заметка</label>
+            <input type="text" id="targetUserNoteInput" placeholder="Постоянный гость" />
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+          <label class="filter-check">
+            <input type="checkbox" id="targetUserAdminCheck" />
+            <span>Выдать права Администратора сайта (например, маме)</span>
+          </label>
+          <button type="submit" class="btn btn-primary">Сохранить для клиента</button>
+        </div>
+      </form>
+
+      <div id="registeredUsersList"></div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: ЗАКАЗЫ ПОКУПАТЕЛЕЙ НА САЙТЕ ==================== -->
+  <div class="modal-backdrop" id="ordersAdminBackdrop" hidden>
+    <div class="modal-card" style="max-width: 700px;">
+      <div class="modal-header-row">
+        <h3>📦 Заказы покупателей на сайте</h3>
+        <button type="button" class="close-btn" id="closeOrdersAdminBtn">✕</button>
+      </div>
+      <div id="ordersAdminList"></div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: КОММЕНТАРИИ К БЛЮДУ ==================== -->
+  <div class="modal-backdrop" id="commentsModalBackdrop" hidden>
+    <div class="modal-card">
+      <div class="modal-header-row">
+        <h3 id="commentsModalTitle">Отзывы о блюде</h3>
+        <button type="button" class="close-btn" id="closeCommentsModalBtn">✕</button>
+      </div>
+
+      <div id="dishCommentsList" style="margin-bottom: 18px;"></div>
+
+      <div id="commentLoginPrompt" class="notice-callout" style="text-align:center;" hidden>
+        <p style="margin:0 0 10px;">
+          Комментарии могут оставлять гости, вошедшие через Telegram (по QR-коду без паролей), чтобы рядом с отзывом отображался автор.
+        </p>
+        <button type="button" class="btn btn-tg" id="loginFromCommentBtn">
+          ✈️ Войти без пароля
+        </button>
+      </div>
+
+      <form id="addCommentForm" style="border-top:1px solid var(--border); padding-top:14px;" hidden>
+        <input type="text" class="hp-field" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+        <input type="hidden" id="commentProductId" />
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div style="font-size:13.5px;">
+            Автор отзыва: <strong id="commentCurrentAuthorLabel"></strong>
+          </div>
+          <div class="star-picker" id="commentStarPicker">
+            <button type="button" class="star-btn active" data-star="1">★</button>
+            <button type="button" class="star-btn active" data-star="2">★</button>
+            <button type="button" class="star-btn active" data-star="3">★</button>
+            <button type="button" class="star-btn active" data-star="4">★</button>
+            <button type="button" class="star-btn active" data-star="5">★</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="commentTextInput">Ваш отзыв *</label>
+          <textarea id="commentTextInput" required maxlength="500" placeholder="Поделитесь впечатлениями о вкусе блюда..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">
+          💬 Опубликовать комментарий
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: КОНСТРУКТОР АКЦИЙ, ПОДАРКОВ И ПЕРСОНАЛЬНЫХ ПРОМОКОДОВ ==================== -->
+  <div class="modal-backdrop" id="promosModalBackdrop" hidden>
+    <div class="modal-card" style="max-width: 640px;">
+      <div class="modal-header-row">
+        <h3>🎁 Акции, подарки и промокоды</h3>
+        <button type="button" class="close-btn" id="closePromosModalBtn">✕</button>
+      </div>
+      <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">
+        Любую акцию, подарок от суммы или промокод можно показать всем ИЛИ назначить <strong>лично конкретному выбранному вами человеку</strong> (тогда её увидит на экране только он!).
+      </p>
+
+      <div id="promosAdminList" style="margin-bottom: 18px;"></div>
+
+      <form id="promoForm" style="border-top:1px solid var(--border); padding-top:14px;">
+        <div class="form-section-title" style="margin-top:0;">+ Создать свою акцию или подарок</div>
+
+        <div class="form-group">
+          <label for="promoTitleInput">Заголовок акции *</label>
+          <input type="text" id="promoTitleInput" required placeholder="Например: Скидка 500 ₽ при заказе от 1 500 ₽" />
+        </div>
+
+        <div class="form-group">
+          <label for="promoDescInput">Описание условий</label>
+          <input type="text" id="promoDescInput" placeholder="Короткое пояснение для получателя" />
+        </div>
+
+        <!-- Выбор: всем или лично выбранным людям -->
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="promoAudienceSelect">Кому показывать эту акцию</label>
+            <select id="promoAudienceSelect">
+              <option value="selected_users">🎯 Лично выбранным людям (по @telegram)</option>
+              <option value="all">🌐 Всем посетителям сайта</option>
+            </select>
+          </div>
+          <div class="form-group" id="promoRecipientsGroup">
+            <label for="promoAllowedTgInput">Telegram получателей (через запятую) *</label>
+            <input type="text" id="promoAllowedTgInput" placeholder="@username1, @username2" />
+          </div>
+        </div>
+        <div id="promoQuickUsersChips" class="weight-presets" style="margin-bottom: 10px;"></div>
+
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="promoTriggerSelect">Как срабатывает</label>
+            <select id="promoTriggerSelect">
+              <option value="auto">Автоматически при достижении порога</option>
+              <option value="promocode">По промокоду в корзине</option>
+            </select>
+          </div>
+          <div class="form-group" id="promoCodeFieldGroup" hidden>
+            <label for="promoCodeCreateInput">Промокод *</label>
+            <input type="text" id="promoCodeCreateInput" placeholder="Например: ПОДАРОК" style="text-transform:uppercase;" />
+          </div>
+        </div>
+
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="promoMinSumInput">Порог суммы заказа (от скольки ₽) *</label>
+            <input type="number" id="promoMinSumInput" min="0" step="50" value="1500" required />
+          </div>
+          <div class="form-group">
+            <label for="promoScopeSelect">На какие блюда действует</label>
+            <select id="promoScopeSelect">
+              <option value="all">На всю корзину</option>
+              <option value="category">На конкретную категорию</option>
+              <option value="products">На выбранные конкретные блюда</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" id="promoTargetCatGroup" hidden>
+          <label for="promoTargetCatSelect">Выберите категорию</label>
+          <select id="promoTargetCatSelect"></select>
+        </div>
+
+        <div class="form-group" id="promoTargetProdsGroup" hidden>
+          <label>Отметьте блюда, участвующие в акции</label>
+          <div class="products-checklist" id="promoProductsChecklist"></div>
+        </div>
+
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="promoRewardTypeSelect">Какую выгоду даёт</label>
+            <select id="promoRewardTypeSelect">
+              <option value="fixed_rub">Скидка в рублях (например, −500 ₽)</option>
+              <option value="percent">Скидка в процентах (например, −10%)</option>
+              <option value="gift">Блюдо в подарок (0 ₽)</option>
+            </select>
+          </div>
+          <div class="form-group" id="promoRewardValueGroup">
+            <label for="promoRewardValInput" id="promoRewardValLabel">Размер скидки (₽) *</label>
+            <input type="number" id="promoRewardValInput" min="1" step="10" value="500" />
+          </div>
+        </div>
+
+        <div class="form-group" id="promoGiftNameGroup" hidden>
+          <label for="promoGiftNameInput">Название блюда в подарок *</label>
+          <input type="text" id="promoGiftNameInput" placeholder="Название подарочного блюда" />
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">
+          Сохранить и включить акцию
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО ПРИНЯТОГО ЗАКАЗА ==================== -->
+  <div class="modal-backdrop" id="orderDoneBackdrop" hidden>
+    <div class="modal-card">
+      <div class="modal-header-row">
+        <h3>Заказ принят на сайте! 🎉</h3>
+        <button type="button" class="close-btn" id="closeOrderDoneBtn">✕</button>
+      </div>
+      <p style="margin: 0 0 8px; font-size: 13.5px; color: var(--text-muted);">
+        Ваш заказ сохранён в системе «Прилавка Леи»:
+      </p>
+      <pre class="order-preview-pre" id="orderPreviewText"></pre>
+      <div style="display: flex; flex-direction: column; gap: 9px;">
+        <div id="sbpPayBlock" class="notice-callout" hidden style="background:#eef7f0; border-color:#b5dec0; color:#1d4a2b; margin-bottom:0;">
+          <div style="font-weight:800; margin-bottom:4px;">📱 Оплата переводом по СБП</div>
+          <div id="sbpPayDetails" style="font-size:13px;"></div>
+          <button type="button" class="btn btn-outline" id="copySbpPhoneBtn" style="margin-top:8px; padding:6px 12px; font-size:12.5px;">📋 Скопировать номер телефона</button>
+        </div>
+        <a href="#" target="_blank" rel="noopener" class="btn btn-amber" id="payCardYoomoneyBtn" style="width:100%; padding:13px; font-size:14.5px;">
+          💳 Оплатить банковской картой онлайн
+        </a>
+        <button type="button" class="btn btn-outline" id="copyOrderTextBtn">
+          📋 Скопировать чек заказа для себя
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: РЕКЛАМНЫЕ ПЛАШКИ (АДМИН) ==================== -->
+  <div class="modal-backdrop" id="adsAdminBackdrop" hidden>
+    <div class="modal-card" style="max-width: 600px;">
+      <div class="modal-header-row">
+        <h3>📢 Рекламные плашки</h3>
+        <button type="button" class="close-btn" id="closeAdsAdminBtn">✕</button>
+      </div>
+      <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">
+        Небольшие карточки с фото и текстом. Если активной рекламы нет, блок на сайте не показывается совсем. Одновременно видно до 3 плашек.
+      </p>
+
+      <div id="adsAdminList" style="margin-bottom: 16px;"></div>
+
+      <form id="adForm" style="border-top:1px solid var(--border); padding-top:14px;">
+        <div class="form-section-title" style="margin-top:0;">+ Новая рекламная плашка</div>
+
+        <div class="form-group">
+          <label>Фото</label>
+          <div class="photo-dropzone" id="adPhotoDropzone">
+            <img id="adPhotoPreview" class="photo-dropzone-preview" alt="Превью рекламы" hidden />
+            <div id="adPhotoPrompt" style="font-weight:700; font-size:13.5px;">📷 Нажмите, чтобы выбрать фото</div>
+          </div>
+          <input type="file" id="adImageFile" accept="image/*" hidden />
+        </div>
+
+        <div class="form-group">
+          <label for="adTitleInput">Заголовок *</label>
+          <input type="text" id="adTitleInput" required maxlength="60" placeholder="Например: Свежая выпечка у соседей" />
+        </div>
+
+        <div class="form-group">
+          <label for="adTextInput">Текст</label>
+          <textarea id="adTextInput" maxlength="200" placeholder="Пара коротких предложений"></textarea>
+        </div>
+
+        <div class="inline-editor-row">
+          <div class="form-group">
+            <label for="adLinkInput">Ссылка (необязательно)</label>
+            <input type="text" id="adLinkInput" placeholder="https://..." />
+          </div>
+          <div class="form-group">
+            <label for="adLabelInput">Пометка на плашке</label>
+            <input type="text" id="adLabelInput" value="Реклама" placeholder="Реклама · erid ..." />
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">Добавить плашку</button>
+      </form>
+    </div>
+  </div>
+
+  <input type="file" id="quickPhotoInput" accept="image/*" hidden />
+  <div class="toast" id="toast" hidden></div>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <h4 id="footerStoreTitle">Прилавок Леи</h4>
+        <p style="margin: 0;" id="footerAboutText">Домашняя еврейская кулинария Леи Вульфсон.</p>
+      </div>
+      <div>
+        <h4>Выдача и условия</h4>
+        <p style="margin: 0;" id="footerConditionsText"></p>
+      </div>
+      <div>
+        <h4>Вход через Telegram</h4>
+        <p style="margin: 0;">
+          Отсканируйте QR-код через Telegram без паролей, чтобы оставлять отзывы о блюдах и видеть свои персональные скидки.
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="catalog.js?v=7"></script>
+  <script src="app.js?v=7"></script>
+</body>
+</html>
