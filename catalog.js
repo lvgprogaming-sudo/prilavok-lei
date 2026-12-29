@@ -1,5 +1,5 @@
 // Каталог и настройки магазина «Прилавок Леи»
-// Обновлено администратором: 28.12.2026, 10:44:00
+// Обновлено администратором: 29.12.2026, 11:02:22
 
 window.PRILAVOK_DEFAULT_DATA = {
   "store": {
@@ -99,8 +99,8 @@ window.PRILAVOK_DEFAULT_DATA = {
       "id": 138972,
       "categoryId": "parve",
       "name": "Блинчики с грибами",
-      "price": 800,
-      "oldPrice": 880,
+      "price": 880,
+      "oldPrice": null,
       "weight": "4 шт",
       "description": "",
       "available": true,
@@ -334,5 +334,6 @@ window.PRILAVOK_DEFAULT_DATA = {
       "maxPerOrder": null
     }
   ],
-  "initialComments": []
+  "initialComments": [],
+  "personalDiscounts": []
 };
