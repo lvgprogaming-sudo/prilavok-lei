@@ -1,5 +1,5 @@
 // Каталог и настройки магазина «Прилавок Леи»
-// Обновлено администратором: 29.12.2026, 11:02:22
+// Обновлено администратором: 29.12.2026, 11:02:47
 
 window.PRILAVOK_DEFAULT_DATA = {
   "store": {
@@ -143,7 +143,7 @@ window.PRILAVOK_DEFAULT_DATA = {
       "name": "Салат с капустой",
       "price": 700,
       "oldPrice": null,
-      "weight": "",
+      "weight": "20",
       "description": "",
       "available": true,
       "image": "images/photo_5a18f0e769d6.jpg",
