@@ -3,29 +3,124 @@
 
   const AUTH_TOKEN_KEY = "prilavok_lei_auth_token_v2";
   const GH_AUTH_KEY = "prilavok_lei_gh_admin_v1";
-  const STATIC_GUEST_KEY = "prilavok_lei_static_guest_v1";
+  const GUEST_CONTACT_KEY = "prilavok_lei_guest_contact_v1";
+  const LOCAL_COMMENTS_KEY = "prilavok_lei_local_comments_v2";
   const CART_KEY = "prilavok_lei_cart_v1";
   try {
     localStorage.removeItem("prilavok_lei_comments_v1");
     localStorage.removeItem("prilavok_lei_catalog_v1");
     localStorage.removeItem("prilavok_lei_auth_token_v1");
+    localStorage.removeItem("prilavok_lei_static_guest_v1");
   } catch (e) {}
 
   const WEIGHT_PRESETS = ["200 г", "300 г", "500 г", "1 кг", "4 шт", "5 шт", "порция"];
   const INLINE_DISC_PRESETS = [0, 10, 15, 20];
   const PORTION_STEPS = [1, 2, 3, 4];
 
+  // Компактный синхронный SHA-256 для безопасного сопоставления скидок по номеру телефона без хранения открытых телефонов в catalog.js
+  function sha256Hex(asciiStr) {
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+    const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const bytes = Array.from(new TextEncoder().encode(String(asciiStr || "")));
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while ((bytes.length % 64) !== 56) bytes.push(0);
+    const hi = Math.floor(bitLen / 0x100000000);
+    const lo = bitLen >>> 0;
+    bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255);
+    bytes.push((lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+
+    const W = new Int32Array(64);
+    const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+    for (let i = 0; i < bytes.length; i += 64) {
+      for (let t = 0; t < 16; t++) {
+        const j = i + t * 4;
+        W[t] = (bytes[j] << 24) | (bytes[j + 1] << 16) | (bytes[j + 2] << 8) | bytes[j + 3];
+      }
+      for (let t = 16; t < 64; t++) {
+        const s0 = rotr(7, W[t - 15]) ^ rotr(18, W[t - 15]) ^ (W[t - 15] >>> 3);
+        const s1 = rotr(17, W[t - 2]) ^ rotr(19, W[t - 2]) ^ (W[t - 2] >>> 10);
+        W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let t = 0; t < 64; t++) {
+        const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + K[t] + W[t]) | 0;
+        const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + temp1) | 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    return H.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+  }
+
+  function normalizePhoneDigits(raw) {
+    let d = String(raw || "").replace(/\D/g, "");
+    if (d.length === 11 && d.startsWith("8")) {
+      d = "7" + d.slice(1);
+    } else if (d.length === 10 && d.startsWith("9")) {
+      d = "7" + d;
+    }
+    return d;
+  }
+
+  function isValidPhone(raw) {
+    const d = normalizePhoneDigits(raw);
+    return d.length >= 10 && d.length <= 15;
+  }
+
+  function maskPhoneForDisplay(raw) {
+    const d = normalizePhoneDigits(raw);
+    if (d.length < 4) return "клиент";
+    const pref = d.startsWith("7") ? "+7" : "+" + d.slice(0, Math.max(1, d.length - 10));
+    return pref + " ••• •••-" + d.slice(-4);
+  }
+
+  function phoneHash(normDigits) {
+    return sha256Hex("prilavok_lei_phone_v1:" + String(normDigits || ""));
+  }
+
+  function loadGuestContact() {
+    try {
+      return JSON.parse(localStorage.getItem(GUEST_CONTACT_KEY) || "null") || { name: "", phone: "" };
+    } catch (e) {
+      return { name: "", phone: "" };
+    }
+  }
+
+  function saveGuestContact(name, phone) {
+    try {
+      const prev = loadGuestContact();
+      const next = {
+        name: name !== undefined ? String(name).trim() : prev.name || "",
+        phone: phone !== undefined ? String(phone).trim() : prev.phone || ""
+      };
+      localStorage.setItem(GUEST_CONTACT_KEY, JSON.stringify(next));
+    } catch (e) {}
+  }
+
   let catalogData = cloneDefault();
   let commentsList = [];
   let cart = loadCart();
   const selectedMultipliers = {};
 
-  // Авторизация (полностью автономно на самом сайте: без ботов и без паролей)
+  // Сессия владельца (для гостей вход не требуется — заказ оформляется сразу по номеру телефона)
   let authToken = localStorage.getItem(AUTH_TOKEN_KEY) || "";
   let currentUser = null;
-  let qrPollTimer = null;
-  let activeQrNonce = "";
-  let pendingScannedQrNonce = "";
   let primaryAdminTelegram =
     (catalogData.store.auth && catalogData.store.auth.primaryAdminUsername) || "HuKoH52";
   let isLocalhost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
@@ -53,11 +148,11 @@
   function markFormOpened(key) {
     formOpenedAt[key] = Date.now();
   }
-  function botGuardFields(formEl, key) {
+  function botGuardFields(formEl) {
     const hp = formEl ? formEl.querySelector(".hp-field") : null;
     return {
       website: hp ? hp.value : "",
-      elapsedMs: Date.now() - (formOpenedAt[key] || pageLoadedAt)
+      elapsedMs: Math.max(1500, Date.now() - pageLoadedAt)
     };
   }
 
@@ -65,6 +160,7 @@
     const raw = JSON.parse(JSON.stringify(window.PRILAVOK_DEFAULT_DATA));
     if (!Array.isArray(raw.promotions)) raw.promotions = [];
     if (!Array.isArray(raw.ads)) raw.ads = [];
+    if (!Array.isArray(raw.personalDiscounts)) raw.personalDiscounts = [];
     if (!Array.isArray(raw.store.highlights)) {
       raw.store.highlights = [
         { label: "Выдача заказов", value: (raw.store.pickupDay || "Пятница") + " · " + (raw.store.pickupHours || "07:00 – 14:00") },
@@ -102,12 +198,61 @@
 
   const SOLE_EDITOR_TELEGRAM_ID = 1103274228;
   const SOLE_EDITOR_USERNAME = "hukoh52";
+  const SOLE_EDITOR_GITHUB = "lvgprogaming-sudo";
 
   function isAdmin() {
     if (!currentUser || !currentUser.isAdmin) return false;
     const tgId = Number(currentUser.telegramId) || 0;
     const tgName = String(currentUser.telegram || "").trim().replace(/^@/, "").toLowerCase();
-    return tgId === SOLE_EDITOR_TELEGRAM_ID || tgName === SOLE_EDITOR_USERNAME || tgName === "nikon52";
+    const ghLogin = String(currentUser.githubLogin || "").trim().toLowerCase();
+    return (
+      tgId === SOLE_EDITOR_TELEGRAM_ID ||
+      tgName === SOLE_EDITOR_USERNAME ||
+      tgName === "nikon52" ||
+      ghLogin === SOLE_EDITOR_GITHUB
+    );
+  }
+
+  function getActiveGuestPhoneDigits() {
+    const inp = document.getElementById("customerPhone");
+    if (inp && inp.value.trim()) {
+      const d = normalizePhoneDigits(inp.value);
+      if (d.length >= 10) return d;
+    }
+    const saved = loadGuestContact();
+    if (saved && saved.phone) {
+      const d = normalizePhoneDigits(saved.phone);
+      if (d.length >= 10) return d;
+    }
+    if (currentUser && currentUser.phone) {
+      const d = normalizePhoneDigits(currentUser.phone);
+      if (d.length >= 10) return d;
+    }
+    return "";
+  }
+
+  function getActivePersonalDiscount() {
+    const digits = getActiveGuestPhoneDigits();
+    if (digits) {
+      const h = phoneHash(digits);
+      const list = Array.isArray(catalogData.personalDiscounts) ? catalogData.personalDiscounts : [];
+      const found = list.find((x) => x && x.phoneHash === h && Number(x.discountPercent) > 0);
+      if (found) {
+        return {
+          discountPercent: Number(found.discountPercent) || 0,
+          note: found.note || "",
+          maskedPhone: found.maskedPhone || maskPhoneForDisplay(digits)
+        };
+      }
+    }
+    if (currentUser && !currentUser.isAdmin && Number(currentUser.personalDiscountPercent) > 0) {
+      return {
+        discountPercent: Number(currentUser.personalDiscountPercent) || 0,
+        note: currentUser.note || "",
+        maskedPhone: currentUser.phone ? maskPhoneForDisplay(currentUser.phone) : ""
+      };
+    }
+    return null;
   }
 
   function authHeaders() {
@@ -233,40 +378,48 @@
       serverReachable = false;
     }
 
-    // Если сайт открыт на статическом хостинге (GitHub Pages), восстанавливаем локально сохранённый профиль
+    // Если сайт открыт на статическом хостинге (GitHub Pages), восстанавливаем сессию владельца (если он входил) и локальные отзывы
     if (!serverReachable) {
       try {
         const ghSaved = JSON.parse(localStorage.getItem(GH_AUTH_KEY) || "null");
-        const guestSaved = JSON.parse(localStorage.getItem(STATIC_GUEST_KEY) || "null");
         if (ghSaved && ghSaved.pat && ghSaved.user) {
           currentUser = ghSaved.user;
-        } else if (guestSaved && guestSaved.name) {
-          currentUser = guestSaved;
+        }
+      } catch (e) {}
+      try {
+        const localComms = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY) || "[]");
+        if (Array.isArray(localComms) && localComms.length > 0) {
+          commentsList = localComms;
         }
       } catch (e) {}
     }
 
+    prefillGuestContactFields();
     if (currentUser) prefillCheckoutFromUser(currentUser);
     renderAll();
 
-    // Если открыли страницу по отсканированному QR-коду (?qr=Q_...)
-    try {
-      const params = new URLSearchParams(location.search);
-      const scanned = params.get("qr");
-      if (scanned) {
-        history.replaceState(null, "", location.pathname);
-        openScannedQrConfirmModal(scanned);
-      }
-    } catch (e) {}
+    if (location.hash.toLowerCase() === "#admin") {
+      openOwnerAdminModal();
+    }
+  }
+
+  function prefillGuestContactFields() {
+    const saved = loadGuestContact();
+    const nameInp = document.getElementById("customerName");
+    const phoneInp = document.getElementById("customerPhone");
+    const commNameInp = document.getElementById("commentAuthorNameInput");
+    const commPhoneInp = document.getElementById("commentAuthorPhoneInput");
+    if (nameInp && !nameInp.value && saved.name) nameInp.value = saved.name;
+    if (phoneInp && !phoneInp.value && saved.phone) phoneInp.value = saved.phone;
+    if (commNameInp && !commNameInp.value && saved.name) commNameInp.value = saved.name;
+    if (commPhoneInp && !commPhoneInp.value && saved.phone) commPhoneInp.value = saved.phone;
   }
 
   function prefillCheckoutFromUser(user) {
     const nameInp = document.getElementById("customerName");
     const phoneInp = document.getElementById("customerPhone");
-    const tgInp = document.getElementById("customerTg");
     if (nameInp && !nameInp.value && user.name) nameInp.value = user.name;
     if (phoneInp && !phoneInp.value && user.phone) phoneInp.value = user.phone;
-    if (tgInp && !tgInp.value && user.telegram) tgInp.value = "@" + user.telegram;
   }
 
   function setAuthenticatedSession(token, user) {
@@ -283,17 +436,15 @@
     editorMode = false;
     localStorage.removeItem(AUTH_TOKEN_KEY);
     localStorage.removeItem(GH_AUTH_KEY);
-    localStorage.removeItem(STATIC_GUEST_KEY);
     document.getElementById("editorPanel").hidden = true;
     if (activeCategory === "missing_weight" || activeCategory === "hidden_items") {
       activeCategory = "all";
     }
     renderAll();
-    showToast("Вы вышли из аккаунта");
+    showToast("Режим редактора закрыт");
   }
 
   function renderAuthHeader() {
-    const openAuthBtn = document.getElementById("openAuthBtn");
     const userPill = document.getElementById("userBadgePill");
     const userText = document.getElementById("userBadgeText");
     const quickAddTopBtn = document.getElementById("quickAddDishTopBtn");
@@ -305,57 +456,20 @@
     const heroEditBtn = document.getElementById("heroEditWeightsBtn");
     const personalBanner = document.getElementById("personalDiscountBanner");
 
-    if (currentUser) {
-      openAuthBtn.hidden = true;
+    if (isAdmin()) {
       userPill.hidden = false;
-      const uname = currentUser.telegram ? " (@" + currentUser.telegram + ")" : "";
-      const pDisc = Number(currentUser.personalDiscountPercent) || 0;
-
-      if (currentUser.isAdmin) {
-        userPill.classList.add("is-admin");
-        userText.textContent = "👑 " + (currentUser.name || "Админ") + uname;
-        quickAddTopBtn.hidden = false;
-        toggleEditorBtn.hidden = false;
-        ordersBtn.hidden = false;
-        usersBtn.hidden = false;
-        settingsBtn.hidden = false;
-        adsBtn.hidden = false;
-        heroEditBtn.hidden = false;
-      } else {
-        userPill.classList.remove("is-admin");
-        userText.textContent =
-          "👤 " +
-          (currentUser.name || "Гость") +
-          uname +
-          (pDisc > 0 ? " · −" + pDisc + "%" : "");
-        quickAddTopBtn.hidden = true;
-        toggleEditorBtn.hidden = true;
-        ordersBtn.hidden = true;
-        usersBtn.hidden = true;
-        settingsBtn.hidden = true;
-      adsBtn.hidden = true;
-        heroEditBtn.hidden = true;
-        editorMode = false;
-        document.getElementById("editorPanel").hidden = true;
-      }
-
-      if (pDisc > 0) {
-        personalBanner.hidden = false;
-        personalBanner.innerHTML =
-          "💎 <strong>" +
-          escapeHtml(currentUser.name) +
-          "</strong>, для вашего аккаунта <code>@" +
-          escapeHtml(currentUser.telegram) +
-          "</code> назначена персональная скидка <strong>−" +
-          pDisc +
-          "%</strong>!" +
-          (currentUser.note ? " (" + escapeHtml(currentUser.note) + ")" : "");
-      } else {
-        personalBanner.hidden = true;
-      }
+      userPill.classList.add("is-admin");
+      userText.textContent = "👑 " + (currentUser.name || "Владелец");
+      quickAddTopBtn.hidden = false;
+      toggleEditorBtn.hidden = false;
+      ordersBtn.hidden = false;
+      usersBtn.hidden = false;
+      settingsBtn.hidden = false;
+      adsBtn.hidden = false;
+      heroEditBtn.hidden = false;
     } else {
-      openAuthBtn.hidden = false;
       userPill.hidden = true;
+      userPill.classList.remove("is-admin");
       quickAddTopBtn.hidden = true;
       toggleEditorBtn.hidden = true;
       ordersBtn.hidden = true;
@@ -363,9 +477,20 @@
       settingsBtn.hidden = true;
       adsBtn.hidden = true;
       heroEditBtn.hidden = true;
-      personalBanner.hidden = true;
       editorMode = false;
       document.getElementById("editorPanel").hidden = true;
+    }
+
+    const pDiscObj = getActivePersonalDiscount();
+    if (pDiscObj && pDiscObj.discountPercent > 0) {
+      personalBanner.hidden = false;
+      personalBanner.innerHTML =
+        "💎 Для вашего номера телефона назначена персональная скидка <strong>−" +
+        pDiscObj.discountPercent +
+        "%</strong>!" +
+        (pDiscObj.note ? " (" + escapeHtml(pDiscObj.note) + ")" : "");
+    } else {
+      personalBanner.hidden = true;
     }
 
     if (editorMode && isAdmin()) {
@@ -737,15 +862,19 @@
     });
   }
 
-  // ==================== АКЦИИ С ПОДДЕРЖКОЙ ПЕРСОНАЛЬНОГО ВЫБОРА ЧЕЛОВЕКА ====================
+  // ==================== АКЦИИ С ПОДДЕРЖКОЙ ПЕРСОНАЛЬНОГО ТАРГЕТИНГА ПО ТЕЛЕФОНУ ====================
   function isPromoVisibleToCurrentUser(pr) {
     if (!pr || !pr.active) return false;
     if (!pr.audience || pr.audience === "all") return true;
-    // Персональная акция: видна ТОЛЬКО выбранным людям по их @telegram!
-    if (!currentUser || !currentUser.telegram) return false;
-    const myTg = String(currentUser.telegram).trim().replace(/^@/, "").toLowerCase();
+    // Персональная акция: видна ТОЛЬКО выбранным людям по их номеру телефона
+    const digits = getActiveGuestPhoneDigits();
+    if (!digits) return false;
+    const h = phoneHash(digits);
+    if (Array.isArray(pr.allowedPhoneHashes) && pr.allowedPhoneHashes.includes(h)) {
+      return true;
+    }
     const list = Array.isArray(pr.allowedTelegrams) ? pr.allowedTelegrams : [];
-    return list.some((t) => String(t).trim().replace(/^@/, "").toLowerCase() === myTg);
+    return list.some((t) => normalizePhoneDigits(t) === digits);
   }
 
   function renderPromosStrip() {
@@ -1050,13 +1179,14 @@
     const almostHints = [];
     const gifts = [];
 
-    const personalPct = currentUser ? Number(currentUser.personalDiscountPercent) || 0 : 0;
+    const pDiscObj = getActivePersonalDiscount();
+    const personalPct = pDiscObj ? Number(pDiscObj.discountPercent) || 0 : 0;
     let personalDiscountRub = 0;
     if (personalPct > 0 && subtotal > 0) {
       personalDiscountRub = Math.round((subtotal * personalPct) / 100);
       if (personalDiscountRub > 0) {
         appliedList.push({
-          title: "💎 Персональная скидка для @" + currentUser.telegram + " (−" + personalPct + "%)",
+          title: "💎 Персональная скидка по номеру телефона (−" + personalPct + "%)",
           text: "−" + formatMoney(personalDiscountRub)
         });
       }
@@ -2292,19 +2422,7 @@
     document.getElementById("commentProductId").value = String(prod.id);
     document.getElementById("commentsModalTitle").textContent = "Отзывы: " + prod.name;
 
-    const promptEl = document.getElementById("commentLoginPrompt");
-    const formEl = document.getElementById("addCommentForm");
-
-    if (currentUser) {
-      promptEl.hidden = true;
-      formEl.hidden = false;
-      document.getElementById("commentCurrentAuthorLabel").textContent =
-        currentUser.name + " (@" + currentUser.telegram + ")";
-    } else {
-      promptEl.hidden = false;
-      formEl.hidden = true;
-    }
-
+    prefillGuestContactFields();
     renderDishCommentsList(prod.id);
     markFormOpened("comment");
     document.getElementById("commentsModalBackdrop").hidden = false;
@@ -2360,6 +2478,15 @@
         btn.addEventListener("click", async () => {
           const cid = btn.getAttribute("data-del-comment");
           commentsList = commentsList.filter((x) => String(x.id) !== String(cid));
+          try {
+            const localSaved = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY) || "[]");
+            if (Array.isArray(localSaved)) {
+              localStorage.setItem(
+                LOCAL_COMMENTS_KEY,
+                JSON.stringify(localSaved.filter((x) => String(x.id) !== String(cid)))
+              );
+            }
+          } catch (e) {}
           if (getCloudUrl()) {
             await cloudCall("delete_comment", { id: cid }).catch(() => {});
           } else if (serverReachable) {
@@ -2387,95 +2514,103 @@
 
   async function refreshUsersAdminList() {
     const box = document.getElementById("registeredUsersList");
-    box.innerHTML = "<p style='font-size:13px; color:var(--text-muted);'>Загрузка клиентов...</p>";
-    try {
-      let data = null;
-      if (getCloudUrl()) {
-        data = await cloudCall("admin_users", {});
-      } else {
-        const resp = await fetch("/api/admin/users", { headers: authHeaders() });
-        data = await resp.json();
-      }
-      if (!data.ok) return;
+    const catalogRules = Array.isArray(catalogData.personalDiscounts) ? catalogData.personalDiscounts : [];
+    let serverUsers = [];
 
-      const users = data.users || [];
-      const presets = data.presetRules || [];
-      const regSet = new Set(users.map((u) => String(u.telegram || "").toLowerCase()));
-      const waitingPresets = presets.filter((r) => !regSet.has(String(r.telegram || "").toLowerCase()));
-
-      let html = "";
-      if (users.length === 0 && waitingPresets.length === 0) {
-        html =
-          "<p style='font-size:13px; color:var(--text-muted);'>Пока никто не зарегистрировался. Вы можете заранее назначить скидку любому человеку по его @telegram в форме выше!</p>";
-      } else {
-        if (users.length > 0) {
-          html += "<div class='form-section-title' style='margin-top:0;'>Зарегистрированные пользователи (" + users.length + ")</div>";
-          html += users
-            .map(
-              (u) =>
-                '<div class="promo-admin-item">' +
-                "<div>" +
-                "<strong>" +
-                escapeHtml(u.name) +
-                "</strong> · <span class='tg-verified-badge'>@" +
-                escapeHtml(u.telegram) +
-                "</span> " +
-                (u.isAdmin ? '<span class="badge badge-sale">👑 Админ</span> ' : "") +
-                (u.personalDiscountPercent > 0
-                  ? '<span class="badge badge-cat">💎 Личная скидка −' + u.personalDiscountPercent + "%</span>"
-                  : "") +
-                '<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">' +
-                (u.phone ? "Тел: " + escapeHtml(u.phone) + " · " : "") +
-                (u.note ? "Заметка: " + escapeHtml(u.note) : "Без заметок") +
-                "</div>" +
-                "</div>" +
-                '<button type="button" class="btn btn-outline" style="padding:5px 11px; font-size:12px;" data-pick-user="' +
-                escapeHtml(u.telegram) +
-                '" data-pick-disc="' +
-                Number(u.personalDiscountPercent || 0) +
-                '" data-pick-note="' +
-                escapeHtml(u.note || "") +
-                '" data-pick-adm="' +
-                (u.isAdmin ? "1" : "0") +
-                '">Изменить скидку</button>' +
-                "</div>"
-            )
-            .join("");
+    if (getCloudUrl() || serverReachable) {
+      try {
+        let data = null;
+        if (getCloudUrl()) {
+          data = await cloudCall("admin_users", {});
+        } else {
+          const resp = await fetch("/api/admin/users", { headers: authHeaders() });
+          data = await resp.json();
         }
-
-        if (waitingPresets.length > 0) {
-          html += "<div class='form-section-title'>Назначены заранее (ожидают регистрации)</div>";
-          html += waitingPresets
-            .map(
-              (r) =>
-                '<div class="promo-admin-item">' +
-                "<div>" +
-                "<span class='tg-verified-badge'>@" +
-                escapeHtml(r.telegram) +
-                "</span> " +
-                (r.makeAdmin ? '<span class="badge badge-sale">👑 Будущий админ</span> ' : "") +
-                (r.discountPercent > 0
-                  ? '<span class="badge badge-cat">💎 Скидка −' + r.discountPercent + "%</span>"
-                  : "") +
-                (r.note ? '<div style="font-size:12px; color:var(--text-muted);">' + escapeHtml(r.note) + "</div>" : "") +
-                "</div>" +
-                "</div>"
-            )
-            .join("");
+        if (data && data.ok && Array.isArray(data.users)) {
+          serverUsers = data.users.filter((u) => !u.isAdmin);
         }
+      } catch (e) {}
+    }
+
+    let html = "";
+    if (catalogRules.length === 0 && serverUsers.length === 0) {
+      html =
+        "<p style='font-size:13px; color:var(--text-muted);'>Персональных скидок пока нет. Введите номер телефона клиента в форме выше — скидка автоматически сработает у него в корзине.</p>";
+    } else {
+      if (catalogRules.length > 0) {
+        html += "<div class='form-section-title' style='margin-top:0;'>Активные скидки по номерам телефонов (" + catalogRules.length + ")</div>";
+        html += catalogRules
+          .map(
+            (r) =>
+              '<div class="promo-admin-item">' +
+              "<div>" +
+              "<strong>📞 " +
+              escapeHtml(r.maskedPhone || "Клиент") +
+              "</strong> " +
+              (r.discountPercent > 0
+                ? '<span class="badge badge-cat">💎 Личная скидка −' + Number(r.discountPercent) + "%</span>"
+                : "") +
+              (r.note ? '<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">' + escapeHtml(r.note) + "</div>" : "") +
+              "</div>" +
+              '<button type="button" class="link-btn danger" data-del-phone-disc="' +
+              escapeHtml(r.phoneHash) +
+              '">Удалить</button>' +
+              "</div>"
+          )
+          .join("");
       }
 
-      box.innerHTML = html;
-      box.querySelectorAll("[data-pick-user]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          document.getElementById("targetUserTgInput").value = "@" + btn.getAttribute("data-pick-user");
-          document.getElementById("targetUserDiscInput").value = btn.getAttribute("data-pick-disc");
-          document.getElementById("targetUserNoteInput").value = btn.getAttribute("data-pick-note");
-          document.getElementById("targetUserAdminCheck").checked = btn.getAttribute("data-pick-adm") === "1";
-          document.getElementById("targetUserDiscInput").focus();
-        });
+      if (serverUsers.length > 0) {
+        html += "<div class='form-section-title'>Покупатели, оформлявшие заказ (" + serverUsers.length + ")</div>";
+        html += serverUsers
+          .map(
+            (u) =>
+              '<div class="promo-admin-item">' +
+              "<div>" +
+              "<strong>" +
+              escapeHtml(u.name || "Покупатель") +
+              "</strong>" +
+              (u.phone ? " · 📞 " + escapeHtml(u.phone) : "") +
+              " " +
+              (u.personalDiscountPercent > 0
+                ? '<span class="badge badge-cat">💎 −' + Number(u.personalDiscountPercent) + "%</span>"
+                : "") +
+              (u.note ? '<div style="font-size:12px; color:var(--text-muted); margin-top:3px;">' + escapeHtml(u.note) + "</div>" : "") +
+              "</div>" +
+              (u.phone
+                ? '<button type="button" class="btn btn-outline" style="padding:5px 11px; font-size:12px;" data-pick-phone="' +
+                  escapeHtml(u.phone) +
+                  '" data-pick-disc="' +
+                  Number(u.personalDiscountPercent || 10) +
+                  '" data-pick-note="' +
+                  escapeHtml(u.note || "") +
+                  '">Назначить скидку</button>'
+                : "") +
+              "</div>"
+          )
+          .join("");
+      }
+    }
+
+    box.innerHTML = html;
+    box.querySelectorAll("[data-del-phone-disc]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const h = btn.getAttribute("data-del-phone-disc");
+        catalogData.personalDiscounts = (catalogData.personalDiscounts || []).filter((x) => x.phoneHash !== h);
+        persistCatalog("Персональная скидка удалена");
+        refreshUsersAdminList();
+        renderAuthHeader();
+        updateCartUI();
       });
-    } catch (e) {}
+    });
+    box.querySelectorAll("[data-pick-phone]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("targetUserTgInput").value = btn.getAttribute("data-pick-phone");
+        document.getElementById("targetUserDiscInput").value = btn.getAttribute("data-pick-disc");
+        document.getElementById("targetUserNoteInput").value = btn.getAttribute("data-pick-note");
+        document.getElementById("targetUserDiscInput").focus();
+      });
+    });
   }
 
   async function openOrdersAdminModal() {
@@ -2752,370 +2887,18 @@
       .join("");
   }
 
-  // ==================== ВСТРОЕННЫЙ ГЕНЕРАТОР QR-КОДОВ (ISO/IEC 18004, ЧИСТЫЙ SVG БЕЗ ВНЕШНИХ API) ====================
-  function buildQrCodeSvg(text) {
-    const bytes = new TextEncoder().encode(String(text || ""));
-    // Спецификации версий 1..6 для уровня коррекции L (01) в побайтовом режиме (0100)
-    const SPECS = [
-      null,
-      { v: 1, size: 21, dataBytes: 19, ecPerBlock: 7, blocks: 1, align: [] },
-      { v: 2, size: 25, dataBytes: 34, ecPerBlock: 10, blocks: 1, align: [6, 18] },
-      { v: 3, size: 29, dataBytes: 55, ecPerBlock: 15, blocks: 1, align: [6, 22] },
-      { v: 4, size: 33, dataBytes: 80, ecPerBlock: 20, blocks: 1, align: [6, 26] },
-      { v: 5, size: 37, dataBytes: 108, ecPerBlock: 26, blocks: 1, align: [6, 30] },
-      { v: 6, size: 41, dataBytes: 136, ecPerBlock: 18, blocks: 2, align: [6, 34] }
-    ];
-
-    let spec = null;
-    for (let v = 1; v <= 6; v++) {
-      if (bytes.length + 2 <= SPECS[v].dataBytes) {
-        spec = SPECS[v];
-        break;
-      }
-    }
-    if (!spec) return '<div class="qr-loading-placeholder">Ссылка слишком длинная</div>';
-
-    // Поток бит данных
-    const bits = [];
-    const pushBits = (val, len) => {
-      for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
-    };
-    pushBits(0x4, 4); // Byte mode
-    pushBits(bytes.length, 8);
-    for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
-
-    const maxDataBits = spec.dataBytes * 8;
-    const termLen = Math.min(4, maxDataBits - bits.length);
-    pushBits(0, termLen);
-    while (bits.length % 8 !== 0) bits.push(0);
-
-    const dataCw = [];
-    for (let i = 0; i < bits.length; i += 8) {
-      let b = 0;
-      for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
-      dataCw.push(b);
-    }
-    let padToggle = 0;
-    while (dataCw.length < spec.dataBytes) {
-      dataCw.push(padToggle % 2 === 0 ? 0xec : 0x11);
-      padToggle++;
-    }
-
-    // Поле Галуа GF(256) с примитивным полиномом 0x11d и код Рида-Соломона
-    const EXP = new Uint8Array(512);
-    const LOG = new Uint8Array(256);
-    let x = 1;
-    for (let i = 0; i < 255; i++) {
-      EXP[i] = x;
-      LOG[x] = i;
-      x <<= 1;
-      if (x & 0x100) x ^= 0x11d;
-    }
-    for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
-    const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]]);
-
-    let gen = [1];
-    for (let i = 0; i < spec.ecPerBlock; i++) {
-      const next = new Array(gen.length + 1).fill(0);
-      const root = EXP[i];
-      for (let j = 0; j < gen.length; j++) {
-        next[j] ^= gen[j];
-        next[j + 1] ^= gfMul(gen[j], root);
-      }
-      gen = next;
-    }
-
-    const computeRs = (blockData) => {
-      const rem = new Uint8Array(spec.ecPerBlock);
-      for (let i = 0; i < blockData.length; i++) {
-        const factor = blockData[i] ^ rem[0];
-        for (let j = 0; j < spec.ecPerBlock - 1; j++) {
-          rem[j] = rem[j + 1] ^ gfMul(gen[j + 1], factor);
-        }
-        rem[spec.ecPerBlock - 1] = gfMul(gen[spec.ecPerBlock], factor);
-      }
-      return Array.from(rem);
-    };
-
-    const dataBlocks = [];
-    const ecBlocks = [];
-    const blockLen = spec.dataBytes / spec.blocks;
-    for (let b = 0; b < spec.blocks; b++) {
-      const slice = dataCw.slice(b * blockLen, (b + 1) * blockLen);
-      dataBlocks.push(slice);
-      ecBlocks.push(computeRs(slice));
-    }
-
-    const finalCw = [];
-    for (let i = 0; i < blockLen; i++) {
-      for (let b = 0; b < spec.blocks; b++) finalCw.push(dataBlocks[b][i]);
-    }
-    for (let i = 0; i < spec.ecPerBlock; i++) {
-      for (let b = 0; b < spec.blocks; b++) finalCw.push(ecBlocks[b][i]);
-    }
-
-    const fullBits = [];
-    for (let i = 0; i < finalCw.length; i++) {
-      for (let j = 7; j >= 0; j--) fullBits.push((finalCw[i] >>> j) & 1);
-    }
-
-    // Матрица QR
-    const sz = spec.size;
-    const grid = Array.from({ length: sz }, () => new Uint8Array(sz));
-    const isFunc = Array.from({ length: sz }, () => new Uint8Array(sz));
-    const setFunc = (col, row, dark) => {
-      grid[row][col] = dark ? 1 : 0;
-      isFunc[row][col] = 1;
-    };
-
-    const drawFinder = (left, top) => {
-      for (let dr = -1; dr <= 7; dr++) {
-        for (let dc = -1; dc <= 7; dc++) {
-          const r = top + dr;
-          const c = left + dc;
-          if (r < 0 || r >= sz || c < 0 || c >= sz) continue;
-          const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
-          const dark =
-            inBox &&
-            (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
-          setFunc(c, r, dark);
-        }
-      }
-    };
-    drawFinder(0, 0);
-    drawFinder(sz - 7, 0);
-    drawFinder(0, sz - 7);
-
-    for (let i = 8; i < sz - 8; i++) {
-      if (!isFunc[6][i]) setFunc(i, 6, i % 2 === 0);
-      if (!isFunc[i][6]) setFunc(6, i, i % 2 === 0);
-    }
-
-    for (const ar of spec.align) {
-      for (const ac of spec.align) {
-        if ((ar === 6 && ac === 6) || (ar === 6 && ac === sz - 7) || (ar === sz - 7 && ac === 6)) continue;
-        for (let dr = -2; dr <= 2; dr++) {
-          for (let dc = -2; dc <= 2; dc++) {
-            setFunc(ac + dc, ar + dr, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
-          }
-        }
-      }
-    }
-
-    // Тёмный модуль и резерв ячеек формата
-    setFunc(8, sz - 8, true);
-    for (let i = 0; i <= 8; i++) {
-      isFunc[i][8] = 1;
-      isFunc[8][i] = 1;
-    }
-    for (let i = 0; i < 8; i++) isFunc[8][sz - 1 - i] = 1;
-    for (let i = 8; i < 15; i++) isFunc[sz - 15 + i][8] = 1;
-
-    // Укладка бит зигзагом справа налево
-    let bitIdx = 0;
-    let upward = true;
-    for (let right = sz - 1; right >= 1; right -= 2) {
-      if (right === 6) right = 5;
-      for (let step = 0; step < sz; step++) {
-        const r = upward ? sz - 1 - step : step;
-        for (let dx = 0; dx < 2; dx++) {
-          const c = right - dx;
-          if (!isFunc[r][c]) {
-            grid[r][c] = bitIdx < fullBits.length ? fullBits[bitIdx++] : 0;
-          }
-        }
-      }
-      upward = !upward;
-    }
-
-    // Применяем маску 0: (row + col) % 2 === 0
-    const mask = 0;
-    for (let r = 0; r < sz; r++) {
-      for (let c = 0; c < sz; c++) {
-        if (!isFunc[r][c] && (r + c) % 2 === 0) {
-          grid[r][c] ^= 1;
-        }
-      }
-    }
-
-    // Записываем 15 бит информации о формате (Level L = 01, Mask 0 -> BCH 0x537 XOR 0x5412)
-    const data5 = (1 << 3) | mask;
-    let rem = data5 << 10;
-    for (let i = 14; i >= 10; i--) {
-      if ((rem >>> i) & 1) rem ^= 0x537 << (i - 10);
-    }
-    const fmtBits = ((data5 << 10) | rem) ^ 0x5412;
-    const getBit = (val, idx) => ((val >>> idx) & 1) !== 0;
-
-    for (let i = 0; i <= 5; i++) setFunc(8, i, getBit(fmtBits, i));
-    setFunc(8, 7, getBit(fmtBits, 6));
-    setFunc(8, 8, getBit(fmtBits, 7));
-    setFunc(7, 8, getBit(fmtBits, 8));
-    for (let i = 9; i < 15; i++) setFunc(14 - i, 8, getBit(fmtBits, i));
-    for (let i = 0; i < 8; i++) setFunc(sz - 1 - i, 8, getBit(fmtBits, i));
-    for (let i = 8; i < 15; i++) setFunc(8, sz - 15 + i, getBit(fmtBits, i));
-
-    // По стандарту ISO/IEC 18004 обязательна чистая белая quiet-zone шириной минимум 4 модуля со всех сторон!
-    const pad = 4;
-    const vb = sz + pad * 2;
-    let d = "";
-    for (let r = 0; r < sz; r++) {
-      for (let c = 0; c < sz; c++) {
-        if (grid[r][c]) {
-          d += "M" + (c + pad) + "," + (r + pad) + "h1v1h-1z";
-        }
-      }
-    }
-    return (
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
-      vb +
-      " " +
-      vb +
-      '" shape-rendering="crispEdges">' +
-      '<rect width="100%" height="100%" fill="#ffffff"/>' +
-      '<path d="' +
-      d +
-      '" fill="#000000"/>' +
-      "</svg>"
-    );
-  }
-
-  // ==================== АВТОНОМНЫЙ ВХОД И QR-КОДЫ БЕЗ TELEGRAM-БОТОВ И БЕЗ ПАРОЛЕЙ ====================
-  function stopQrPolling() {
-    if (qrPollTimer) {
-      clearInterval(qrPollTimer);
-      qrPollTimer = null;
-    }
-    activeQrNonce = "";
-  }
-
-  async function startQrLoginSession(pairDeviceMode) {
-    stopQrPolling();
-    const qrBox = document.getElementById("qrCodeContainer");
-    const refreshBtn = document.getElementById("qrRefreshBtn");
-    const waitText = document.getElementById("qrWaitStatusText");
-    const captionEl = document.getElementById("qrSectionCaption");
+  // ==================== СЛУЖЕБНЫЙ ВХОД ВЛАДЕЛЬЦА (#admin ИЛИ Ctrl+Shift+A) ====================
+  function openOwnerAdminModal() {
     const msgEl = document.getElementById("authStatusMsg");
-
-    msgEl.textContent = "";
-    refreshBtn.hidden = true;
-    qrBox.innerHTML = '<div class="qr-loading-placeholder">Генерируем QR-код…</div>';
-
-    if (pairDeviceMode && currentUser) {
-      captionEl.textContent =
-        "Отсканируйте этот QR-код камерой телефона, чтобы сразу войти на телефоне как " +
-        currentUser.name +
-        (currentUser.isAdmin ? " (Админ):" : ":");
-      waitText.textContent = "Одноразовый QR активен 5 минут";
-    } else {
-      captionEl.textContent = "Или отсканируйте QR-код камерой телефона для быстрого входа:";
-      waitText.textContent = "Ожидаем сканирования QR-кода…";
-    }
-
-    try {
-      let data = null;
-      if (getCloudUrl()) {
-        data = await cloudCall("qr_start", {});
-      } else {
-        const resp = await fetch("/api/auth/qr-start", {
-          method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({ mode: pairDeviceMode && currentUser ? "pair_device" : "login" })
-        });
-        data = await resp.json();
-      }
-      if (!data.ok) {
-        msgEl.textContent = data.error || "Не удалось создать QR-код.";
-        return;
-      }
-
-      activeQrNonce = data.nonce;
-      qrBox.innerHTML = buildQrCodeSvg(data.deepLink || data.qrUrl);
-
-      if (!(pairDeviceMode && currentUser)) {
-        qrPollTimer = setInterval(async () => {
-          if (!activeQrNonce) return;
-          try {
-            let pd = null;
-            if (getCloudUrl()) {
-              pd = await cloudCall("qr_poll", { nonce: activeQrNonce });
-            } else {
-              const pr = await fetch("/api/auth/qr-poll?nonce=" + encodeURIComponent(activeQrNonce));
-              pd = await pr.json();
-            }
-            if (pd.status === "authenticated" && pd.token && pd.user) {
-              stopQrPolling();
-              setAuthenticatedSession(pd.token, pd.user);
-              document.getElementById("authModalBackdrop").hidden = true;
-              showToast(
-                pd.user.isAdmin
-                  ? "👑 Вы вошли как Администратор (" + pd.user.name + ")"
-                  : "Сайт запомнил вас, " + pd.user.name + "!"
-              );
-            } else if (pd.status === "expired") {
-              stopQrPolling();
-              waitText.textContent = "QR-код устарел — нажмите «Обновить QR-код»";
-              refreshBtn.hidden = false;
-            }
-          } catch (err) {}
-        }, 1800);
-      }
-    } catch (err) {
-      qrBox.innerHTML = buildQrCodeSvg(location.origin || "http://localhost:8080");
-      waitText.textContent = "Локальный QR-код сайта";
-    }
-  }
-
-  function openAuthModal(pairDeviceMode) {
-    pendingScannedQrNonce = "";
-    document.getElementById("authStatusMsg").textContent = "";
-    document.getElementById("qrPhoneConfirmView").hidden = true;
-    document.getElementById("guestAndQrLoginView").hidden = false;
-
-    const formEl = document.getElementById("quickRememberForm");
-    const heading = document.getElementById("authModalHeading");
-    if (pairDeviceMode && currentUser) {
-      heading.textContent = "📱 QR на телефон";
-      formEl.hidden = true;
-      startQrLoginSession(true);
-    } else {
-      heading.textContent = "✈️ Telegram";
-      formEl.hidden = true;
-      if (getCloudUrl() || serverReachable) {
-        startQrLoginSession(false);
-      } else {
-        document.getElementById("qrCodeContainer").innerHTML = buildQrCodeSvg(location.href);
-      }
-    }
-
+    const localBox = document.getElementById("localOwnerAdminBox");
+    const ghBox = document.getElementById("githubOwnerAdminBox");
+    if (msgEl) msgEl.textContent = "";
+    if (localBox) localBox.hidden = !(isLocalhost && serverReachable);
+    if (ghBox) ghBox.hidden = Boolean(isLocalhost && serverReachable);
     document.getElementById("authModalBackdrop").hidden = false;
   }
 
-  async function openScannedQrConfirmModal(nonce) {
-    stopQrPolling();
-    pendingScannedQrNonce = nonce;
-    document.getElementById("authStatusMsg").textContent = "";
-    document.getElementById("guestAndQrLoginView").hidden = true;
-    document.getElementById("qrPhoneConfirmView").hidden = false;
-    document.getElementById("authModalHeading").textContent = "📱 Подтверждение по QR";
-
-    const fieldsBox = document.getElementById("qrPhoneGuestFields");
-    const descEl = document.getElementById("qrPhoneConfirmDesc");
-    if (currentUser) {
-      fieldsBox.hidden = true;
-      descEl.textContent =
-        "Войти на втором устройстве как " +
-        currentUser.name +
-        (currentUser.telegram ? " (@" + currentUser.telegram + ")" : "") +
-        "?";
-    } else {
-      fieldsBox.hidden = false;
-      descEl.textContent = "Укажите имя и @telegram один раз (если это QR владельца — просто нажмите «Подтвердить вход»):";
-    }
-    document.getElementById("authModalBackdrop").hidden = false;
-  }
-
-  // ==================== КОНСТРУКТОР АКЦИЙ С ВЫБОРОМ ПОЛУЧАТЕЛЕЙ ====================
+  // ==================== КОНСТРУКТОР АКЦИЙ С ВЫБОРОМ ПОЛУЧАТЕЛЕЙ ПО ТЕЛЕФОНУ ====================
   async function openPromosModal() {
     if (!isAdmin()) return;
     const catSel = document.getElementById("promoTargetCatSelect");
@@ -3136,40 +2919,42 @@
       )
       .join("");
 
-    // Подгружаем список зарегистрированных клиентов для быстрого клика по их @telegram
     const chipsBox = document.getElementById("promoQuickUsersChips");
     chipsBox.innerHTML = "";
     if (serverReachable) {
       try {
         const resp = await fetch("/api/admin/users", { headers: authHeaders() });
         const d = await resp.json();
-        if (d.ok && Array.isArray(d.users) && d.users.length > 0) {
-          chipsBox.innerHTML = d.users
-            .map(
-              (u) =>
-                '<button type="button" class="preset-chip" data-add-promo-tg="@' +
-                escapeHtml(u.telegram) +
-                '">+ @' +
-                escapeHtml(u.telegram) +
-                " (" +
-                escapeHtml(u.name) +
-                ")</button>"
-            )
-            .join("");
-          chipsBox.querySelectorAll("[data-add-promo-tg]").forEach((chip) => {
-            chip.addEventListener("click", () => {
-              const tg = chip.getAttribute("data-add-promo-tg");
-              const inp = document.getElementById("promoAllowedTgInput");
-              const parts = inp.value
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean);
-              if (!parts.some((p) => p.toLowerCase() === tg.toLowerCase())) {
-                parts.push(tg);
-                inp.value = parts.join(", ");
-              }
+        if (d.ok && Array.isArray(d.users)) {
+          const withPhones = d.users.filter((u) => u.phone && !u.isAdmin);
+          if (withPhones.length > 0) {
+            chipsBox.innerHTML = withPhones
+              .map(
+                (u) =>
+                  '<button type="button" class="preset-chip" data-add-promo-phone="' +
+                  escapeHtml(u.phone) +
+                  '">+ ' +
+                  escapeHtml(u.phone) +
+                  " (" +
+                  escapeHtml(u.name) +
+                  ")</button>"
+              )
+              .join("");
+            chipsBox.querySelectorAll("[data-add-promo-phone]").forEach((chip) => {
+              chip.addEventListener("click", () => {
+                const ph = chip.getAttribute("data-add-promo-phone");
+                const inp = document.getElementById("promoAllowedTgInput");
+                const parts = inp.value
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                if (!parts.some((p) => normalizePhoneDigits(p) === normalizePhoneDigits(ph))) {
+                  parts.push(ph);
+                  inp.value = parts.join(", ");
+                }
+              });
             });
-          });
+          }
         }
       } catch (e) {}
     }
@@ -3191,10 +2976,11 @@
 
     box.innerHTML = promos
       .map((pr) => {
+        const maskedTargets = pr.allowedPhonesMasked || pr.allowedTelegrams || [];
         const whoBadge =
           pr.audience === "selected_users"
             ? '<span class="badge badge-stock">🎯 Лично: ' +
-              escapeHtml((pr.allowedTelegrams || []).join(", ")) +
+              escapeHtml(maskedTargets.join(", ")) +
               "</span>"
             : '<span class="badge badge-cat">🌐 Для всех</span>';
 
@@ -3298,103 +3084,127 @@
 
   // ==================== ОБРАБОТЧИКИ СОБЫТИЙ ====================
   function initEvents() {
-    document.getElementById("openAuthBtn").addEventListener("click", () => openAuthModal(false));
-    document.getElementById("openQrSetupFromPanelBtn").addEventListener("click", () => openAuthModal(true));
     document.getElementById("closeAuthModalBtn").addEventListener("click", () => {
-      stopQrPolling();
       document.getElementById("authModalBackdrop").hidden = true;
     });
     document.getElementById("authModalBackdrop").addEventListener("click", (e) => {
       if (e.target === document.getElementById("authModalBackdrop")) {
-        stopQrPolling();
         document.getElementById("authModalBackdrop").hidden = true;
       }
     });
-    document.getElementById("qrRefreshBtn").addEventListener("click", () => startQrLoginSession());
     document.getElementById("logoutBtn").addEventListener("click", logoutSession);
 
-    document.getElementById("loginFromCommentBtn").addEventListener("click", () => {
-      document.getElementById("commentsModalBackdrop").hidden = true;
-      openAuthModal(false);
-    });
-
-    // Мгновенное запоминание покупателя на сайте без паролей и без ботов
-    document.getElementById("quickRememberForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const name = document.getElementById("quickNameInput").value.trim();
-      const telegram = document.getElementById("quickTgInput").value.trim();
-      const msg = document.getElementById("authStatusMsg");
-      msg.textContent = "";
-
-      if (!serverReachable) {
-        const cleanTg = telegram.replace(/^@/, "");
-        if (cleanTg.toLowerCase() === String(primaryAdminTelegram).toLowerCase() || cleanTg.toLowerCase() === "nikon52") {
-          msg.textContent = "Для входа владельца на GitHub Pages откройте спойлер «Вход владельца» ниже.";
-          return;
-        }
-        const guestObj = { name, telegram: cleanTg, isAdmin: false, personalDiscountPercent: 0 };
-        localStorage.setItem(STATIC_GUEST_KEY, JSON.stringify(guestObj));
-        currentUser = guestObj;
-        prefillCheckoutFromUser(guestObj);
-        renderAll();
-        document.getElementById("authModalBackdrop").hidden = true;
-        showToast("Сайт запомнил вас, " + name + "!");
-        return;
+    // Скрытый вызов режима владельца: #admin в адресной строке или Ctrl+Shift+A
+    window.addEventListener("hashchange", () => {
+      if (location.hash.toLowerCase() === "#admin") {
+        openOwnerAdminModal();
       }
-
-      try {
-        const resp = await fetch("/api/auth/guest", {
-          method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({ name, telegram })
-        });
-        const data = await resp.json();
-        if (!data.ok) {
-          msg.textContent = data.error || "Не удалось сохранить профиль";
-          return;
-        }
-        stopQrPolling();
-        setAuthenticatedSession(data.token, data.user);
-        document.getElementById("authModalBackdrop").hidden = true;
-        showToast(
-          data.user.isAdmin
-            ? "👑 Вы вошли как Администратор (" + data.user.name + ")"
-            : "Сайт запомнил вас, " + data.user.name + "!"
-        );
-      } catch (err) {
-        msg.textContent = "Сервер недоступен.";
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === "KeyA" || e.key === "A" || e.key === "a")) {
+        e.preventDefault();
+        openOwnerAdminModal();
       }
     });
 
-    // Подтверждение входа по отсканированному QR-коду на телефоне
-    document.getElementById("confirmQrOnPhoneBtn").addEventListener("click", async () => {
-      if (!pendingScannedQrNonce) return;
-      const msg = document.getElementById("authStatusMsg");
-      msg.textContent = "";
-      const name = document.getElementById("qrPhoneNameInput").value.trim();
-      const telegram = document.getElementById("qrPhoneTgInput").value.trim();
+    const localOwnerBtn = document.getElementById("localOwnerLoginBtn");
+    if (localOwnerBtn) {
+      localOwnerBtn.addEventListener("click", async () => {
+        const msg = document.getElementById("authStatusMsg");
+        msg.textContent = "";
+        try {
+          const resp = await fetch("/api/auth/local-owner", { method: "POST", headers: authHeaders() });
+          const data = await resp.json();
+          if (!data.ok) {
+            msg.textContent = data.error || "Ошибка локального входа";
+            return;
+          }
+          editorMode = true;
+          setAuthenticatedSession(data.token, data.user);
+          document.getElementById("editorPanel").hidden = false;
+          document.getElementById("authModalBackdrop").hidden = true;
+          if (location.hash.toLowerCase() === "#admin") {
+            history.replaceState(null, "", location.pathname + location.search);
+          }
+          renderAll();
+          showToast("👑 Режим редактора включён");
+        } catch (err) {
+          msg.textContent = "Локальный сервер недоступен — используйте ключ GitHub.";
+          document.getElementById("githubOwnerAdminBox").hidden = false;
+        }
+      });
+    }
 
-      try {
-        const resp = await fetch("/api/auth/qr-confirm", {
-          method: "POST",
-          headers: authHeaders(),
-          body: JSON.stringify({ nonce: pendingScannedQrNonce, name, telegram })
-        });
-        const data = await resp.json();
-        if (!data.ok) {
-          msg.textContent = data.error || "Не удалось подтвердить QR-код";
+    const ghOwnerBtn = document.getElementById("githubOwnerLoginBtn");
+    if (ghOwnerBtn) {
+      ghOwnerBtn.addEventListener("click", async () => {
+        const pat = document.getElementById("githubPatInput").value.trim();
+        const msg = document.getElementById("authStatusMsg");
+        msg.textContent = "";
+        if (!pat) {
+          msg.textContent = "Введите ключ репозитория GitHub";
           return;
         }
-        pendingScannedQrNonce = "";
-        setAuthenticatedSession(data.token, data.user);
-        document.getElementById("authModalBackdrop").hidden = true;
-        showToast("✓ Вход подтверждён — сайт запомнил вас!");
-      } catch (err) {
-        msg.textContent = "Сервер недоступен.";
-      }
-    });
+        const repoInfo = detectGithubRepoFromLocation();
+        try {
+          const resp = await fetch("https://api.github.com/user", {
+            headers: {
+              Accept: "application/vnd.github+json",
+              Authorization: "Bearer " + pat
+            }
+          });
+          if (!resp.ok) {
+            msg.textContent = "Неверный ключ GitHub";
+            return;
+          }
+          const ghUser = await resp.json();
+          if (String(ghUser.login || "").toLowerCase() !== SOLE_EDITOR_GITHUB) {
+            msg.textContent = "Доступ разрешён только владельцу репозитория (" + SOLE_EDITOR_GITHUB + ")";
+            return;
+          }
+          const ownerObj = {
+            name: "Лев",
+            telegram: "HuKoH52",
+            telegramId: SOLE_EDITOR_TELEGRAM_ID,
+            githubLogin: SOLE_EDITOR_GITHUB,
+            isAdmin: true
+          };
+          localStorage.setItem(
+            GH_AUTH_KEY,
+            JSON.stringify({ pat, owner: repoInfo.owner, repo: repoInfo.repo, user: ownerObj })
+          );
+          currentUser = ownerObj;
+          editorMode = true;
+          document.getElementById("githubPatInput").value = "";
+          document.getElementById("editorPanel").hidden = false;
+          document.getElementById("authModalBackdrop").hidden = true;
+          if (location.hash.toLowerCase() === "#admin") {
+            history.replaceState(null, "", location.pathname + location.search);
+          }
+          renderAll();
+          showToast("👑 Режим редактора GitHub Pages включён");
+        } catch (err) {
+          msg.textContent = "Не удалось проверить ключ GitHub";
+        }
+      });
+    }
 
-    // Права администратора жестко привязаны только к одному аккаунту владельца (@HuKoH52 / ID 1103274228)
+    // При вводе телефона и имени гостя запоминаем их локально и мгновенно проверяем персональные скидки
+    const custPhoneEl = document.getElementById("customerPhone");
+    const custNameEl = document.getElementById("customerName");
+    if (custPhoneEl) {
+      custPhoneEl.addEventListener("input", () => {
+        saveGuestContact(undefined, custPhoneEl.value);
+        renderAuthHeader();
+        renderPromosStrip();
+        updateCartUI();
+      });
+    }
+    if (custNameEl) {
+      custNameEl.addEventListener("change", () => {
+        saveGuestContact(custNameEl.value, undefined);
+      });
+    }
 
     // Настройки текстов и условий сайта
     document.getElementById("openStoreSettingsBtn").addEventListener("click", openStoreSettingsModal);
@@ -3505,31 +3315,49 @@
     document.getElementById("assignUserDiscountForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!isAdmin()) return;
-      const telegram = document.getElementById("targetUserTgInput").value.trim();
-      const discountPercent = Number(document.getElementById("targetUserDiscInput").value) || 0;
+      const rawPhone = document.getElementById("targetUserTgInput").value.trim();
+      if (!isValidPhone(rawPhone)) {
+        showToast("Введите корректный номер телефона клиента (минимум 10 цифр)");
+        document.getElementById("targetUserTgInput").focus();
+        return;
+      }
+      const discountPercent = Math.min(95, Math.max(0, Number(document.getElementById("targetUserDiscInput").value) || 0));
       const note = document.getElementById("targetUserNoteInput").value.trim();
-      const makeAdmin = document.getElementById("targetUserAdminCheck").checked;
+      const normDigits = normalizePhoneDigits(rawPhone);
+      const h = phoneHash(normDigits);
+      const masked = maskPhoneForDisplay(rawPhone);
 
-      try {
-        let data = null;
-        if (getCloudUrl()) {
-          data = await cloudCall("admin_user_discount", { telegram, discountPercent, note });
-        } else {
-          const resp = await fetch("/api/admin/user-discount", {
-            method: "POST",
-            headers: authHeaders(),
-            body: JSON.stringify({ telegram, discountPercent, note, makeAdmin })
-          });
-          data = await resp.json();
-        }
-        if (data.ok) {
-          document.getElementById("targetUserTgInput").value = "";
-          document.getElementById("targetUserNoteInput").value = "";
-          document.getElementById("targetUserAdminCheck").checked = false;
-          await refreshUsersAdminList();
-          showToast("Сохранено для " + telegram);
-        }
-      } catch (err) {}
+      if (!Array.isArray(catalogData.personalDiscounts)) catalogData.personalDiscounts = [];
+      catalogData.personalDiscounts = catalogData.personalDiscounts.filter((x) => x && x.phoneHash !== h);
+      if (discountPercent > 0 || note) {
+        catalogData.personalDiscounts.unshift({
+          phoneHash: h,
+          maskedPhone: masked,
+          discountPercent,
+          note
+        });
+      }
+      persistCatalog("Персональная скидка сохранена для " + masked);
+
+      if (getCloudUrl() || serverReachable) {
+        try {
+          if (getCloudUrl()) {
+            await cloudCall("admin_user_discount", { phone: rawPhone, telegram: rawPhone, discountPercent, note });
+          } else {
+            await fetch("/api/admin/user-discount", {
+              method: "POST",
+              headers: authHeaders(),
+              body: JSON.stringify({ phone: rawPhone, discountPercent, note })
+            });
+          }
+        } catch (err) {}
+      }
+
+      document.getElementById("targetUserTgInput").value = "";
+      document.getElementById("targetUserNoteInput").value = "";
+      await refreshUsersAdminList();
+      renderAuthHeader();
+      updateCartUI();
     });
 
     // Заказы
@@ -3648,22 +3476,63 @@
 
     document.getElementById("addCommentForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!currentUser) {
-        openAuthModal(false);
+      const productId = Number(document.getElementById("commentProductId").value);
+      const authorName = document.getElementById("commentAuthorNameInput").value.trim();
+      const authorPhone = document.getElementById("commentAuthorPhoneInput").value.trim();
+      const text = document.getElementById("commentTextInput").value.trim();
+
+      if (!authorName) {
+        showToast("Пожалуйста, укажите ваше имя");
+        document.getElementById("commentAuthorNameInput").focus();
         return;
       }
-      const productId = Number(document.getElementById("commentProductId").value);
-      const text = document.getElementById("commentTextInput").value.trim();
+      if (!isValidPhone(authorPhone)) {
+        showToast("Укажите корректный номер телефона (он не публикуется)");
+        document.getElementById("commentAuthorPhoneInput").focus();
+        return;
+      }
       if (!text || !productId) return;
+
+      saveGuestContact(authorName, authorPhone);
+      prefillGuestContactFields();
+
+      const guard = botGuardFields(document.getElementById("addCommentForm"));
+      if (guard.website) return;
+
+      if (!getCloudUrl() && !serverReachable) {
+        const localComment = {
+          id: "c_" + Date.now(),
+          productId,
+          authorName,
+          telegramUsername: "",
+          rating: selectedCommentRating,
+          text,
+          createdAt: new Date().toISOString()
+        };
+        commentsList.unshift(localComment);
+        try {
+          const prev = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY) || "[]");
+          const next = [localComment].concat(Array.isArray(prev) ? prev : []).slice(0, 200);
+          localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(next));
+        } catch (err) {}
+        document.getElementById("commentTextInput").value = "";
+        renderDishCommentsList(productId);
+        renderSushiBelt();
+        renderCatalog();
+        showToast("Ваш комментарий опубликован!");
+        return;
+      }
 
       try {
         let data = null;
         if (getCloudUrl()) {
           data = await cloudCall("add_comment", {
             productId,
+            authorName,
+            authorPhone,
             rating: selectedCommentRating,
             text,
-            ...botGuardFields(document.getElementById("addCommentForm"), "comment")
+            ...guard
           });
         } else {
           const resp = await fetch("/api/comments", {
@@ -3671,9 +3540,11 @@
             headers: authHeaders(),
             body: JSON.stringify({
               productId,
+              authorName,
+              authorPhone,
               rating: selectedCommentRating,
               text,
-              ...botGuardFields(document.getElementById("addCommentForm"), "comment")
+              ...guard
             })
           });
           data = await resp.json();
@@ -3886,16 +3757,19 @@
       const title = document.getElementById("promoTitleInput").value.trim();
       const description = document.getElementById("promoDescInput").value.trim();
       const audience = document.getElementById("promoAudienceSelect").value;
-      const allowedTelegrams = document
+      const rawPhones = document
         .getElementById("promoAllowedTgInput")
         .value.split(",")
-        .map((x) => x.trim().replace(/^@/, ""))
+        .map((x) => x.trim())
         .filter(Boolean);
 
-      if (audience === "selected_users" && allowedTelegrams.length === 0) {
-        showToast("Укажите хотя бы один @telegram получателя акции");
+      const validPhones = rawPhones.filter(isValidPhone);
+      if (audience === "selected_users" && validPhones.length === 0) {
+        showToast("Укажите хотя бы один корректный номер телефона получателя акции");
         return;
       }
+      const allowedPhoneHashes = validPhones.map((p) => phoneHash(normalizePhoneDigits(p)));
+      const allowedPhonesMasked = validPhones.map(maskPhoneForDisplay);
 
       const trigger = document.getElementById("promoTriggerSelect").value;
       const code = document.getElementById("promoCodeCreateInput").value.trim().toUpperCase();
@@ -3914,7 +3788,9 @@
         title,
         description,
         audience,
-        allowedTelegrams: audience === "selected_users" ? allowedTelegrams : [],
+        allowedPhoneHashes: audience === "selected_users" ? allowedPhoneHashes : [],
+        allowedPhonesMasked: audience === "selected_users" ? allowedPhonesMasked : [],
+        allowedTelegrams: [],
         trigger,
         code: trigger === "promocode" ? code : "",
         scope,
@@ -3969,7 +3845,7 @@
       showToast("Скачан обновлённый catalog.js");
     });
 
-    // Оформление заказа
+    // Оформление заказа (без Telegram — строго по обязательному номеру телефона + оплата картой)
     document.getElementById("checkoutForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const calc = calculateCartTotals();
@@ -3977,10 +3853,23 @@
 
       const name = document.getElementById("customerName").value.trim();
       const phone = document.getElementById("customerPhone").value.trim();
-      const tg = document.getElementById("customerTg").value.trim();
       const friday = document.getElementById("pickupFridaySelect").value;
       const windowTime = document.getElementById("pickupTimeWindow").value;
       const comment = document.getElementById("customerComment").value.trim();
+
+      if (!name) {
+        showToast("Пожалуйста, укажите ваше имя");
+        document.getElementById("customerName").focus();
+        return;
+      }
+      if (!isValidPhone(phone)) {
+        showToast("Укажите корректный номер телефона — заказ выдаётся только по номеру телефона");
+        document.getElementById("customerPhone").focus();
+        return;
+      }
+
+      saveGuestContact(name, phone);
+      prefillGuestContactFields();
 
       const lines = calc.activeLines.map(
         ({ prod, qty, lineSum }, idx) =>
@@ -4024,7 +3913,7 @@
         "»\n\n" +
         lines.join("\n") +
         promoSummary +
-        "\n\n💳 Итого к оплате: " +
+        "\n\n💳 Итого к оплате картой: " +
         formatMoney(calc.finalTotal) +
         "\n📅 Дата выдачи: " +
         friday +
@@ -4034,9 +3923,8 @@
         deliveryText +
         "\n👤 Покупатель: " +
         name +
-        "\n📞 Телефон: " +
+        "\n📞 Телефон для выдачи заказа: " +
         phone +
-        (tg ? "\n✈️ Telegram: " + tg : "") +
         (comment ? "\n💬 Комментарий: " + comment : "");
 
       if (getCloudUrl() || serverReachable) {
@@ -4047,11 +3935,11 @@
           if (getCloudUrl()) {
             d = await cloudCall("create_order", {
               orderId,
-              customer: { name, phone, tg, friday, windowTime, deliveryMethod, comment },
+              customer: { name, phone, friday, windowTime, deliveryMethod, comment },
               items: calc.activeLines.map((l) => ({ id: l.prod.id, name: l.prod.name, qty: l.qty, sum: l.lineSum })),
               total: calc.finalTotal,
               updatedCatalog: stockChanged ? catalogData : null,
-              ...botGuardFields(document.getElementById("checkoutForm"), "cart")
+              ...botGuardFields(document.getElementById("checkoutForm"))
             });
             orderOk = Boolean(d && d.ok);
           } else {
@@ -4060,20 +3948,17 @@
               headers: authHeaders(),
               body: JSON.stringify({
                 orderId,
-                customer: { name, phone, tg, friday, windowTime, deliveryMethod, comment },
+                customer: { name, phone, friday, windowTime, deliveryMethod, comment },
                 items: calc.activeLines.map((l) => ({ id: l.prod.id, name: l.prod.name, qty: l.qty, sum: l.lineSum })),
                 total: calc.finalTotal,
                 updatedCatalogContent: stockChanged ? buildCatalogJsFileContent() : null,
-                ...botGuardFields(document.getElementById("checkoutForm"), "cart")
+                ...botGuardFields(document.getElementById("checkoutForm"))
               })
             });
             d = await resp.json().catch(() => ({}));
             orderOk = resp.ok && d.ok !== false;
           }
           orderErr = d.error || "";
-          if (orderOk && !currentUser && d.autoToken && d.autoUser) {
-            setAuthenticatedSession(d.autoToken, d.autoUser);
-          }
         } catch (err) {
           orderErr = "Нет связи с сервером";
         }
@@ -4087,11 +3972,21 @@
         }
       }
 
+      const pickupNoticeEl = document.getElementById("orderPhonePickupNotice");
+      if (pickupNoticeEl) {
+        pickupNoticeEl.innerHTML =
+          "📞 Заказ <strong>#" +
+          escapeHtml(orderId) +
+          "</strong> закреплён за номером <strong>" +
+          escapeHtml(phone) +
+          "</strong>. Выдача заказа производится только по этому номеру телефона после оплаты картой.";
+      }
+
       document.getElementById("orderPreviewText").textContent = orderText;
 
       const payBtn = document.getElementById("payCardYoomoneyBtn");
       if (catalogData.store.enableDirectYoomoney !== false && catalogData.store.yoomoneyReceiver) {
-        const labelEnc = encodeURIComponent("Оплата заказа [ID " + orderId + "]");
+        const labelEnc = encodeURIComponent("Order-" + orderId + "-" + normalizePhoneDigits(phone));
         const yooUrl =
           "https://yoomoney.ru/quickpay/confirm?receiver=" +
           encodeURIComponent(catalogData.store.yoomoneyReceiver) +
